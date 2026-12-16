@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CIE Python 1-2級 指導教師題庫練習平臺</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Cloud Auth Gate (shown only when Supabase Cloud Mode is enabled and user is signed out) -->
+  <div class="auth-gate hidden" id="authGate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo" style="width:48px;height:48px;font-size:20px;">Py</div>
+        <div>
+          <h2 style="font-size:20px;line-height:1.25;">CIE Python 1-2級 備考平臺</h2>
+          <p style="font-size:13px;color:var(--text-muted);margin-top:2px;">中國電子學會青少年軟件編程指導教師專屬題庫</p>
+        </div>
+      </div>
+
+      <div class="tabs-bar" style="margin:18px 0 14px;">
+        <button class="tab-btn active" id="authTabLogin" type="button" style="flex:1;">帳號登入</button>
+        <button class="tab-btn" id="authTabSignup" type="button" style="flex:1;">註冊新帳號</button>
+      </div>
+
+      <form id="authForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">電子郵件 Email</label>
+          <input class="text-input" id="authEmail" type="email" required autocomplete="email" placeholder="teacher@example.com" style="width:100%;padding:10px 12px;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">密碼 Password（至少 6 碼）</label>
+          <input class="text-input" id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••••" style="width:100%;padding:10px 12px;" />
+        </div>
+        <div id="authMessage" class="auth-message hidden"></div>
+        <button class="btn btn-primary" id="authSubmitBtn" type="submit" style="padding:11px;font-size:15px;">登入並載入雲端題庫</button>
+      </form>
+
+      <div class="auth-footnote">
+        🔒 全部 1,632 道考綱與歷年真題皆受 Supabase Auth + RLS 保護，登入後自動同步個人刷題進度、錯題本與筆記。
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">Py</div>
+        <div class="brand-text">
+          <div class="brand-title">CIE Python 備考通</div>
+          <div class="brand-sub">指導教師 · 1-2級專屬</div>
+        </div>
+        <button class="icon-btn mobile-only" id="closeSidebarBtn" aria-label="關閉選單">✕</button>
+      </div>
+
+      <nav class="nav-list" aria-label="主導覽">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span>
+          <span class="nav-label">學習總覽</span>
+        </button>
+        <button class="nav-item" data-view="practice">
+          <span class="nav-icon">🎯</span>
+          <span class="nav-label">專項刷題</span>
+          <span class="nav-badge" id="navTotalQuestions">0</span>
+        </button>
+        <button class="nav-item" data-view="exam">
+          <span class="nav-icon">📝</span>
+          <span class="nav-label">全真模擬考</span>
+        </button>
+        <button class="nav-item" data-view="playground">
+          <span class="nav-icon">🐢</span>
+          <span class="nav-label">Python &amp; Turtle 實驗室</span>
+        </button>
+        <button class="nav-item" data-view="wrongbook">
+          <span class="nav-icon">📌</span>
+          <span class="nav-label">錯題本與收藏</span>
+          <span class="nav-badge badge-warn" id="navWrongCount">0</span>
+        </button>
+        <button class="nav-item" data-view="syllabus">
+          <span class="nav-icon">📚</span>
+          <span class="nav-label">考綱速查手冊</span>
+        </button>
+        <button class="nav-item" data-view="manage">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-label">題庫與備份</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="cloud-account-box" id="cloudAccountBox">
+          <div class="engine-status" style="margin-bottom:4px;">
+            <span class="status-dot" id="cloudDot"></span>
+            <span id="cloudText" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">本地離線模式</span>
+            <button class="logout-mini-btn hidden" id="cloudLogoutBtn" title="登出雲端帳號">登出</button>
+          </div>
+        </div>
+        <div class="engine-status" id="engineStatus">
+          <span class="status-dot loading" id="engineDot"></span>
+          <span id="engineText">載入 Python 引擎中...</span>
+        </div>
+        <div class="exam-target-note">中國電子學會 · 青少年軟件編程</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" id="openSidebarBtn" aria-label="開啟選單">☰</button>
+          <div>
+            <h1 class="page-title" id="pageTitle">學習總覽</h1>
+            <p class="page-subtitle" id="pageSubtitle">中國電子學會青少年軟件編程指導教師 · Python 1-2級備考儀表板</p>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <div class="quick-pill" id="streakPill" title="連續練習天數">
+            <span>🔥</span> <strong id="streakDays">1</strong> 天連續
+          </div>
+          <div class="quick-pill" id="accuracyPill" title="總正確率">
+            <span>✅</span> 正確率 <strong id="topAccuracy">0%</strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="content-area" id="contentArea">
+        <!-- Dynamic views rendered here -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Modal Container -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-card" id="modalCard" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modalTitle">提示</h3>
+        <button class="icon-btn" id="modalCloseBtn" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <!-- Core Scripts (local question banks are loaded automatically in offline mode, or fetched from Supabase after login in cloud mode) -->
+  <script src="js/syllabus-data.js"></script>
+  <script src="js/python-engine.js"></script>
+  <script src="js/supabase-config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
