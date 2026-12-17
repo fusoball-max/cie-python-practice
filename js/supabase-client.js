@@ -4,11 +4,69 @@
     "https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"
   ];
 
+  const BANK_DB_NAME = "py_exam_bank_cache_v1";
+  const BANK_STORE = "kv";
+  const BANK_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours bank cache (background refresh after)
+  const SIGNED_URL_TTL_MS = 1000 * 60 * 60 * 3; // refresh 4h signed URLs after 3h
+
   let client = null;
   let currentUser = null;
   let signedUrlMap = {};
   let syncTimer = null;
   let syncStatusCb = null;
+
+  function openCacheDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error("no idb"));
+      const req = indexedDB.open(BANK_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(BANK_STORE)) {
+          db.createObjectStore(BANK_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbGet(key) {
+    try {
+      const db = await openCacheDb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(BANK_STORE, "readonly");
+        const req = tx.objectStore(BANK_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function idbSet(key, val) {
+    try {
+      const db = await openCacheDb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(BANK_STORE, "readwrite");
+        tx.objectStore(BANK_STORE).put(val, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch (e) {}
+  }
+
+  async function clearBankCache() {
+    try {
+      const db = await openCacheDb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(BANK_STORE, "readwrite");
+        tx.objectStore(BANK_STORE).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch (e) {}
+  }
 
   function getConfig() {
     const cfg = window.CIE_SUPABASE_CONFIG || {};
@@ -71,14 +129,14 @@
   async function init(onSyncStatus) {
     syncStatusCb = onSyncStatus || null;
     if (!isConfigured()) {
-      notifySync("local", "本地離線模式（未設定 Supabase）");
+      notifySync("local", "本地離線模式");
       return { enabled: false, user: null };
     }
-    notifySync("loading", "連接 Supabase 雲端中...");
+    notifySync("loading", "連線中...");
     const ok = await ensureSdkLoaded();
     if (!ok) {
-      notifySync("error", "無法載入 Supabase SDK（請檢查網路）");
-      return { enabled: true, error: "無法載入 Supabase SDK，請檢查網路連線。", user: null };
+      notifySync("error", "連線失敗（請檢查網路）");
+      return { enabled: true, error: "無法連線至雲端服務，請檢查網路連線。", user: null };
     }
 
     const cfg = getConfig();
@@ -106,16 +164,17 @@
   }
 
   async function signIn(email, password) {
-    if (!client) throw new Error("Supabase 尚未初始化");
+    if (!client) throw new Error("雲端服務尚未初始化");
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
     currentUser = data.user;
-    notifySync("ready", "雲端已連線：" + currentUser.email);
+    notifySync("ready", "☁️ " + currentUser.email);
     return currentUser;
   }
 
   async function signOut() {
     if (!client) return;
+    await clearBankCache();
     await client.auth.signOut();
     currentUser = null;
     signedUrlMap = {};
@@ -204,9 +263,31 @@
     }
   }
 
-  async function fetchQuestionBank() {
+  async function loadCachedBank() {
+    if (!currentUser) return null;
+    const cached = await idbGet("bank_" + currentUser.id);
+    if (!cached || !Array.isArray(cached.questions) || cached.questions.length === 0) {
+      return null;
+    }
+    if (cached.signedUrlMap) {
+      signedUrlMap = cached.signedUrlMap;
+    }
+    const now = Date.now();
+    const isStale = now - (cached.cachedAt || 0) > BANK_TTL_MS;
+    const urlsNeedRefresh = now - (cached.signedAt || 0) > SIGNED_URL_TTL_MS;
+    if (urlsNeedRefresh && client) {
+      // Silently refresh signed URLs in background without blocking UI
+      preloadSignedImageUrls(cached.questions).then(() => {
+        idbSet("bank_" + currentUser.id, Object.assign({}, cached, { signedUrlMap, signedAt: Date.now() }));
+      }).catch(() => {});
+    }
+    notifySync("ready", "☁️ 已連線");
+    return { papers: cached.papers || [], questions: cached.questions, isStale };
+  }
+
+  async function fetchQuestionBank(silent) {
     if (!client || !currentUser) throw new Error("尚未登入");
-    notifySync("loading", "正在從 Supabase 載入題庫...");
+    if (!silent) notifySync("loading", "同步題庫中...");
 
     // 1. Fetch exam papers
     const { data: paperRows, error: paperErr } = await client
@@ -239,7 +320,16 @@
     // 3. Batch-generate signed URLs for private Storage images
     await preloadSignedImageUrls(questions);
 
-    notifySync("ready", "雲端已同步 (" + questions.length + " 題)");
+    // 4. Cache locally in IndexedDB for instant page refreshes
+    await idbSet("bank_" + currentUser.id, {
+      papers,
+      questions,
+      signedUrlMap,
+      cachedAt: Date.now(),
+      signedAt: Date.now()
+    });
+
+    notifySync("ready", "☁️ 已同步");
     return { papers, questions };
   }
 
@@ -306,6 +396,8 @@
     getUser: () => currentUser,
     signIn,
     signOut,
+    loadCachedBank,
+    clearBankCache,
     fetchQuestionBank,
     loadProgress,
     scheduleSaveProgress,

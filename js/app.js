@@ -2980,15 +2980,69 @@
     }
   }
 
+  function renderLoadingSkeleton(area) {
+    area.innerHTML =
+      '<div class="skeleton-wrap" aria-busy="true" aria-label="載入中">' +
+        '<div class="skeleton-box skeleton-hero"></div>' +
+        '<div class="skeleton-strip">' +
+          '<div class="skeleton-box skeleton-step"></div>' +
+          '<div class="skeleton-box skeleton-step"></div>' +
+          '<div class="skeleton-box skeleton-step"></div>' +
+        '</div>' +
+        '<div class="skeleton-card">' +
+          '<div class="skeleton-box skeleton-line" style="width:42%;"></div>' +
+          '<div class="skeleton-grid">' +
+            '<div class="skeleton-box skeleton-tile"></div>' +
+            '<div class="skeleton-box skeleton-tile"></div>' +
+            '<div class="skeleton-box skeleton-tile"></div>' +
+            '<div class="skeleton-box skeleton-tile"></div>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
   async function enterCloudApp() {
     const authGate = document.getElementById("authGate");
     if (authGate) authGate.classList.add("hidden");
     const area = document.getElementById("contentArea");
-    area.innerHTML =
-      '<div class="card empty-state"><div class="empty-state-icon">☁️</div><h3>正在從 Supabase 雲端載入 1,632 道題庫與個人學習進度...</h3><p style="margin-top:6px;">首次載入約需 1–2 秒，請稍候。</p></div>';
 
     try {
-      const bank = await window.CloudSync.fetchQuestionBank();
+      // 1. Instant boot from local IndexedDB cache on refresh (no waiting!)
+      const cached = await window.CloudSync.loadCachedBank();
+      if (cached && cached.questions.length > 0) {
+        cloudPapers = cached.papers;
+        cloudQuestions = cached.questions;
+        updateGlobalBadges();
+        const restored = restoreSession();
+        if (!restored) rebuildPracticeList();
+        renderCurrentView();
+
+        // Silently sync latest cloud progress in background
+        window.CloudSync.loadProgress().then((remoteState) => {
+          if (remoteState) {
+            state = mergeLocalAndRemoteState(state, remoteState);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            updateGlobalBadges();
+          } else {
+            window.CloudSync.scheduleSaveProgress(state);
+          }
+        }).catch(() => {});
+
+        // Silently refresh question bank in background if cache is > 12h old
+        if (cached.isStale) {
+          window.CloudSync.fetchQuestionBank(true).then((fresh) => {
+            cloudPapers = fresh.papers;
+            cloudQuestions = fresh.questions;
+            updateGlobalBadges();
+          }).catch(() => {});
+        }
+        return;
+      }
+
+      // 2. First load on this device: show pure visual skeleton shimmer animation (no technical wording)
+      renderLoadingSkeleton(area);
+
+      const bank = await window.CloudSync.fetchQuestionBank(false);
       cloudPapers = bank.papers;
       cloudQuestions = bank.questions;
 
@@ -2997,7 +3051,6 @@
         state = mergeLocalAndRemoteState(state, remoteState);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       } else {
-        // Brand new cloud account: push any existing local progress to cloud automatically
         window.CloudSync.scheduleSaveProgress(state);
       }
 
@@ -3007,16 +3060,11 @@
         rebuildPracticeList();
       }
       renderCurrentView();
-      if (restored && currentView === "practice" && practiceState.list.length > 0) {
-        showToast("已為您恢復上次刷題進度（第 " + (practiceState.index + 1) + " / " + practiceState.list.length + " 題）");
-      } else {
-        showToast("雲端題庫載入完成（共 " + cloudQuestions.length + " 題）");
-      }
     } catch (err) {
       area.innerHTML =
-        '<div class="card empty-state"><div class="empty-state-icon">⚠️</div><h3>雲端題庫載入失敗</h3><p style="margin:8px 0 14px;color:var(--danger);">' +
+        '<div class="card empty-state"><div class="empty-state-icon">⚠️</div><h3>題庫載入失敗</h3><p style="margin:8px 0 14px;color:var(--danger);">' +
         escapeHtml(err && err.message ? err.message : String(err)) +
-        '</p><p style="font-size:13px;">請確認您已在 Supabase 執行 <code>01_schema.sql</code> 並匯入題庫資料。</p></div>';
+        '</p><button class="btn btn-primary" onclick="location.reload()">重新整理重試</button></div>';
     }
   }
 
