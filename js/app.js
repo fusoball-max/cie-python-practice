@@ -2445,9 +2445,6 @@
   }
 
   function bindAuthGateEvents() {
-    let authMode = "login"; // login | signup
-    const tabLogin = document.getElementById("authTabLogin");
-    const tabSignup = document.getElementById("authTabSignup");
     const submitBtn = document.getElementById("authSubmitBtn");
     const msgEl = document.getElementById("authMessage");
     const form = document.getElementById("authForm");
@@ -2459,23 +2456,6 @@
       msgEl.classList.toggle("success", !!isSuccess);
     }
 
-    if (tabLogin && tabSignup) {
-      tabLogin.addEventListener("click", () => {
-        authMode = "login";
-        tabLogin.classList.add("active");
-        tabSignup.classList.remove("active");
-        submitBtn.textContent = "登入並載入雲端題庫";
-        msgEl.classList.add("hidden");
-      });
-      tabSignup.addEventListener("click", () => {
-        authMode = "signup";
-        tabSignup.classList.add("active");
-        tabLogin.classList.remove("active");
-        submitBtn.textContent = "註冊帳號";
-        msgEl.classList.add("hidden");
-      });
-    }
-
     if (form) {
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -2484,24 +2464,14 @@
         submitBtn.disabled = true;
         msgEl.classList.add("hidden");
         try {
-          if (authMode === "login") {
-            submitBtn.textContent = "登入中...";
-            await window.CloudSync.signIn(email, pwd);
-            await enterCloudApp();
-          } else {
-            submitBtn.textContent = "註冊中...";
-            const res = await window.CloudSync.signUp(email, pwd);
-            if (res && res.session) {
-              await enterCloudApp();
-            } else {
-              showAuthMsg("註冊成功！請至信箱點擊驗證連結後再回來登入。", true);
-            }
-          }
+          submitBtn.textContent = "登入中...";
+          await window.CloudSync.signIn(email, pwd);
+          await enterCloudApp();
         } catch (err) {
-          showAuthMsg((err && err.message) || "驗證失敗，請檢查 Email 與密碼", false);
+          showAuthMsg((err && err.message) || "登入失敗，請檢查 Email 與密碼是否正確", false);
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = authMode === "login" ? "登入並載入雲端題庫" : "註冊帳號";
+          submitBtn.textContent = "登入並載入雲端題庫";
         }
       });
     }

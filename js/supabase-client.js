@@ -1,7 +1,7 @@
 (function () {
   const SUPABASE_CDNS = [
-    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js",
-    "https://unpkg.com/@supabase/supabase-js@2.49.8/dist/umd/supabase.min.js"
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js",
+    "https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"
   ];
 
   let client = null;
@@ -112,17 +112,6 @@
     currentUser = data.user;
     notifySync("ready", "雲端已連線：" + currentUser.email);
     return currentUser;
-  }
-
-  async function signUp(email, password) {
-    if (!client) throw new Error("Supabase 尚未初始化");
-    const { data, error } = await client.auth.signUp({ email, password });
-    if (error) throw error;
-    if (data.session && data.user) {
-      currentUser = data.user;
-      notifySync("ready", "雲端已連線：" + currentUser.email);
-    }
-    return data;
   }
 
   async function signOut() {
@@ -316,7 +305,6 @@
     init,
     getUser: () => currentUser,
     signIn,
-    signUp,
     signOut,
     fetchQuestionBank,
     loadProgress,

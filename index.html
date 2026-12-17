@@ -10,17 +10,12 @@
   <!-- Cloud Auth Gate (shown only when Supabase Cloud Mode is enabled and user is signed out) -->
   <div class="auth-gate hidden" id="authGate">
     <div class="auth-card">
-      <div class="auth-brand">
+      <div class="auth-brand" style="margin-bottom:18px;">
         <div class="brand-logo" style="width:48px;height:48px;font-size:20px;">Py</div>
         <div>
           <h2 style="font-size:20px;line-height:1.25;">CIE Python 1-2級 備考平臺</h2>
           <p style="font-size:13px;color:var(--text-muted);margin-top:2px;">中國電子學會青少年軟件編程指導教師專屬題庫</p>
         </div>
-      </div>
-
-      <div class="tabs-bar" style="margin:18px 0 14px;">
-        <button class="tab-btn active" id="authTabLogin" type="button" style="flex:1;">帳號登入</button>
-        <button class="tab-btn" id="authTabSignup" type="button" style="flex:1;">註冊新帳號</button>
       </div>
 
       <form id="authForm" style="display:flex;flex-direction:column;gap:12px;">
@@ -29,7 +24,7 @@
           <input class="text-input" id="authEmail" type="email" required autocomplete="email" placeholder="teacher@example.com" style="width:100%;padding:10px 12px;" />
         </div>
         <div>
-          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">密碼 Password（至少 6 碼）</label>
+          <label style="display:block;font-size:13px;font-weight:600;margin-bottom:4px;">密碼 Password</label>
           <input class="text-input" id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••••" style="width:100%;padding:10px 12px;" />
         </div>
         <div id="authMessage" class="auth-message hidden"></div>
@@ -37,7 +32,7 @@
       </form>
 
       <div class="auth-footnote">
-        🔒 全部 1,632 道考綱與歷年真題皆受 Supabase Auth + RLS 保護，登入後自動同步個人刷題進度、錯題本與筆記。
+        🔒 本平臺已關閉公開註冊，僅限授權帳號登入；全部 1,632 道考綱與歷年真題皆受 Supabase Auth + RLS 保護。
       </div>
     </div>
   </div>
