@@ -179,7 +179,7 @@
     const safe = escapeHtml(text || "");
     const withImgs = safe.replace(/\[\[IMG:([^\]]+)\]\]/g, function (_, path) {
       const resolved = window.CloudSync ? window.CloudSync.resolveImageSrc(path) : path;
-      return '<img class="exam-img" src="' + resolved + '" alt="試題附圖（點擊放大）" loading="lazy" />';
+      return '<img class="exam-img" src="' + escapeHtml(resolved) + '" alt="試題附圖（點擊放大）" loading="lazy" />';
     });
     return withImgs.replace(/`([^`]+)`/g, '<code class="code-inline">$1</code>');
   }
@@ -3140,9 +3140,11 @@
       const target = e.target;
       if (target && target.classList && target.classList.contains("exam-img")) {
         e.stopPropagation();
+        const rawSrc = target.getAttribute("src") || "";
+        if (!/^(https?:\/\/|assets\/)/i.test(rawSrc)) return;
         openModal(
           "試題附圖原圖檢視",
-          '<div style="text-align:center;"><img src="' + target.getAttribute("src") + '" alt="試題附圖" style="max-width:100%;max-height:65vh;border-radius:8px;border:1px solid var(--border);" /></div>',
+          '<div style="text-align:center;"><img src="' + escapeHtml(rawSrc) + '" alt="試題附圖" style="max-width:100%;max-height:65vh;border-radius:8px;border:1px solid var(--border);" /></div>',
           [{ label: "關閉", cls: "btn-primary", onClick: closeModal }]
         );
       }
