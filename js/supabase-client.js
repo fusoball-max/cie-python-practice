@@ -291,7 +291,7 @@
       } catch (err) {
         notifySync("error", "雲端同步失敗（已存於本機）");
       }
-    }, 800);
+    }, 350);
   }
 
   function resolveImageSrc(relPath) {

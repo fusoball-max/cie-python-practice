@@ -1,10 +1,12 @@
 (function () {
   const STORAGE_KEY = "cie_python_prep_v1";
+  const SESSION_KEY = "cie_python_active_session_v1";
 
   // ==================== State Management ====================
   function defaultState() {
     return {
       targetLevel: "1", // "1" | "2" | "all"
+      autoNextOnCorrect: false,
       records: {},
       wrongBook: {},
       favorites: [],
@@ -248,6 +250,63 @@
     document.getElementById("modalBackdrop").classList.remove("hidden");
   }
 
+  let autoNextTimer = null;
+  let lastCardAnim = "";
+
+  function clearAutoNext() {
+    if (autoNextTimer) {
+      clearTimeout(autoNextTimer);
+      autoNextTimer = null;
+    }
+  }
+
+  function attachSwipeNavigation(el, onPrev, onNext) {
+    if (!el) return;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let ignore = false;
+
+    el.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!e.touches || e.touches.length !== 1) {
+          ignore = true;
+          return;
+        }
+        const t = e.target;
+        if (
+          t &&
+          t.closest &&
+          t.closest("pre, code, textarea, input, select, .table-scroll, .turtle-stage, .editor-shell")
+        ) {
+          ignore = true;
+          return;
+        }
+        ignore = false;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        startTime = Date.now();
+      },
+      { passive: true }
+    );
+
+    el.addEventListener(
+      "touchend",
+      (e) => {
+        if (ignore || !e.changedTouches || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = e.changedTouches[0].clientY - startY;
+        const dt = Date.now() - startTime;
+        if (dt < 650 && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          if (dx < 0 && typeof onNext === "function") onNext();
+          else if (dx > 0 && typeof onPrev === "function") onPrev();
+        }
+      },
+      { passive: true }
+    );
+  }
+
   function scrollToQuestionTop() {
     requestAnimationFrame(() => {
       const card = document.getElementById("activeQuestionCard");
@@ -462,7 +521,188 @@
     doNavigate(view);
   }
 
+  function persistSession() {
+    try {
+      const payload = {
+        view: currentView,
+        savedAt: Date.now(),
+        practice: {
+          initialized: !!practiceState.initialized,
+          source: practiceState.source,
+          paperId: practiceState.paperId,
+          level: practiceState.level,
+          type: practiceState.type,
+          topic: practiceState.topic,
+          scope: practiceState.scope,
+          quickMode: practiceState.quickMode,
+          roundLabel: practiceState.roundLabel,
+          showAdvancedFilters: !!practiceState.showAdvancedFilters,
+          index: practiceState.index,
+          questionIds: (practiceState.list || []).map((q) => q.id),
+          sessionAnswers: practiceState.sessionAnswers || {},
+          codeDrafts: practiceState.codeDrafts || {}
+        },
+        exam:
+          examSession && !examSession.submitted
+            ? {
+                presetKey: examSession.presetKey,
+                title: examSession.title,
+                totalDurationSec: examSession.totalDurationSec,
+                remainingSec: examSession.remainingSec,
+                savedAt: Date.now(),
+                index: examSession.index,
+                questionItems: (examSession.questions || []).map((it) => ({ id: it.q.id, points: it.points })),
+                answers: examSession.answers || {},
+                codeDrafts: examSession.codeDrafts || {},
+                flagged: examSession.flagged || {}
+              }
+            : null
+      };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    } catch (e) {}
+  }
+
+  function clearPersistedSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  }
+
+  function startExamCountdownTimer() {
+    if (examTimerId) clearInterval(examTimerId);
+    examTimerId = setInterval(() => {
+      if (!examSession || examSession.submitted) {
+        clearInterval(examTimerId);
+        return;
+      }
+      examSession.remainingSec--;
+      const timerEl = document.getElementById("examTimerDisplay");
+      if (timerEl) {
+        timerEl.textContent = formatDuration(Math.max(0, examSession.remainingSec));
+        timerEl.classList.toggle("urgent", examSession.remainingSec <= 300);
+      }
+      if (examSession.remainingSec % 5 === 0) {
+        persistSession();
+      }
+      if (examSession.remainingSec <= 0) {
+        clearInterval(examTimerId);
+        showToast("考試時間到！系統已自動交卷並評分");
+        submitExam();
+      }
+    }, 1000);
+  }
+
+  function restoreSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return false;
+      const saved = JSON.parse(raw);
+      if (!saved || typeof saved !== "object") return false;
+
+      const qMap = {};
+      getAllQuestions().forEach((q) => {
+        qMap[q.id] = q;
+      });
+
+      // Restore practice round & exact question index
+      if (saved.practice && saved.practice.initialized && Array.isArray(saved.practice.questionIds)) {
+        const restoredList = saved.practice.questionIds.map((id) => qMap[id]).filter(Boolean);
+        if (restoredList.length > 0) {
+          practiceState.initialized = true;
+          practiceState.source = saved.practice.source || "all";
+          practiceState.paperId = saved.practice.paperId || "all";
+          practiceState.level = saved.practice.level || "all";
+          practiceState.type = saved.practice.type || "all";
+          practiceState.topic = saved.practice.topic || "all";
+          practiceState.scope = saved.practice.scope || "all";
+          practiceState.quickMode = saved.practice.quickMode || "daily";
+          practiceState.roundLabel = saved.practice.roundLabel || "";
+          practiceState.showAdvancedFilters = !!saved.practice.showAdvancedFilters;
+          practiceState.list = restoredList;
+          practiceState.index = Math.min(Math.max(0, Number(saved.practice.index) || 0), restoredList.length - 1);
+          practiceState.sessionAnswers = saved.practice.sessionAnswers || {};
+          practiceState.codeDrafts = saved.practice.codeDrafts || {};
+        }
+      }
+
+      // Restore active unfinished mock exam
+      if (saved.exam && Array.isArray(saved.exam.questionItems)) {
+        const restoredItems = saved.exam.questionItems
+          .map((it) => (qMap[it.id] ? { q: qMap[it.id], points: it.points } : null))
+          .filter(Boolean);
+        if (restoredItems.length > 0) {
+          const elapsed = Math.max(0, Math.floor((Date.now() - (saved.exam.savedAt || Date.now())) / 1000));
+          const rem = Math.max(10, (saved.exam.remainingSec || 60) - elapsed);
+          examSession = {
+            presetKey: saved.exam.presetKey,
+            title: saved.exam.title,
+            totalDurationSec: saved.exam.totalDurationSec || 3600,
+            remainingSec: rem,
+            questions: restoredItems,
+            index: Math.min(Math.max(0, Number(saved.exam.index) || 0), restoredItems.length - 1),
+            answers: saved.exam.answers || {},
+            codeDrafts: saved.exam.codeDrafts || {},
+            flagged: saved.exam.flagged || {},
+            submitted: false,
+            report: null
+          };
+          startExamCountdownTimer();
+        }
+      }
+
+      // Restore view
+      if (saved.view && VIEW_META[saved.view]) {
+        currentView = saved.view;
+        document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.view === currentView);
+        });
+        const meta = VIEW_META[currentView];
+        document.getElementById("pageTitle").textContent = meta.title;
+        document.getElementById("pageSubtitle").textContent = meta.sub;
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function mergeLocalAndRemoteState(localSt, remoteSt) {
+    const merged = Object.assign(defaultState(), remoteSt);
+    // Preserve local UI prefs
+    if (localSt.targetLevel) merged.targetLevel = localSt.targetLevel;
+    if (typeof localSt.autoNextOnCorrect === "boolean") merged.autoNextOnCorrect = localSt.autoNextOnCorrect;
+
+    // Merge records by newest updatedAt so answers made right before refresh are never lost
+    const rec = Object.assign({}, remoteSt.records || {});
+    Object.keys(localSt.records || {}).forEach((id) => {
+      const lr = localSt.records[id];
+      const rr = rec[id];
+      if (!rr || (lr && (lr.updatedAt || 0) > (rr.updatedAt || 0))) {
+        rec[id] = lr;
+      }
+    });
+    merged.records = rec;
+
+    // Merge wrongBook (union keeping latest wrongCount)
+    const wb = Object.assign({}, remoteSt.wrongBook || {});
+    Object.keys(localSt.wrongBook || {}).forEach((id) => {
+      const lw = localSt.wrongBook[id];
+      const rw = wb[id];
+      if (!rw || (lw && (lw.lastWrongAt || 0) > (rw.lastWrongAt || 0))) {
+        wb[id] = lw;
+      }
+    });
+    merged.wrongBook = wb;
+
+    // Union favorites & activityDates
+    merged.favorites = Array.from(new Set([...(remoteSt.favorites || []), ...(localSt.favorites || [])]));
+    merged.activityDates = Array.from(new Set([...(remoteSt.activityDates || []), ...(localSt.activityDates || [])]));
+    merged.notes = Object.assign({}, remoteSt.notes || {}, localSt.notes || {});
+    return merged;
+  }
+
   function doNavigate(view) {
+    clearAutoNext();
     currentView = view;
     document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === view);
@@ -473,6 +713,7 @@
     document.getElementById("sidebar").classList.remove("open");
     const sbBackdrop = document.getElementById("sidebarBackdrop");
     if (sbBackdrop) sbBackdrop.classList.add("hidden");
+    persistSession();
     renderCurrentView();
   }
 
@@ -766,7 +1007,8 @@
           '<button class="quick-chip' + (practiceState.quickMode === "coding" ? " active" : "") + '" data-qmode="coding">🐢 編程與Turtle</button>' +
           '<button class="quick-chip' + (practiceState.quickMode === "real" ? " active" : "") + '" data-qmode="real">📜 歷年真題</button>' +
         '</div>' +
-        '<div style="display:flex;align-items:center;gap:8px;margin-left:auto;">' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;">' +
+          '<button class="auto-next-toggle' + (state.autoNextOnCorrect ? " active" : "") + '" id="toggleAutoNextBtn" type="button" title="答對客觀題後自動跳至下一題">⚡ ' + (state.autoNextOnCorrect ? "答對自動跳題：開" : "自動跳題：關") + '</button>' +
           '<span style="font-size:12.5px;color:var(--text-muted);">' +
             (practiceState.roundLabel ? '<strong>' + escapeHtml(practiceState.roundLabel) + '</strong> · ' : '') +
             '共 <strong>' + practiceState.list.length + '</strong> 題' +
@@ -893,11 +1135,14 @@
           '</div>'
         : "";
 
+    const animCls = lastCardAnim ? " " + lastCardAnim : "";
+    lastCardAnim = "";
+
     area.innerHTML =
       filterHtml +
       roundSummaryHtml +
       '<div class="practice-layout">' +
-        '<div class="card" id="activeQuestionCard">' +
+        '<div class="card' + animCls + '" id="activeQuestionCard">' +
           '<div class="question-meta">' +
             '<div class="question-tags">' +
               '<span style="font-weight:800;color:var(--primary)">第 ' + (practiceState.index + 1) + ' / ' + practiceState.list.length + ' 題</span>' +
@@ -930,6 +1175,7 @@
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">' +
             '<button class="btn btn-outline" id="prevQBtn"' + (practiceState.index === 0 ? " disabled" : "") + '>← 上一題</button>' +
             '<span class="desktop-only" style="font-size:12px;color:var(--text-muted)">快捷鍵：A-D 作答 · ← → 切題</span>' +
+            '<span class="swipe-hint-mobile">👆 左右滑動切題</span>' +
             '<button class="btn btn-primary" id="nextQBtn"' + (practiceState.index === practiceState.list.length - 1 ? " disabled" : "") + '>下一題 →</button>' +
           '</div>' +
         '</div>' +
@@ -948,6 +1194,7 @@
 
     bindPracticeFilterEvents();
     bindPracticeCardEvents(q, area);
+    persistSession();
   }
 
   function buildObjectivePracticeHtml(q, sess, isExamMode) {
@@ -1082,9 +1329,19 @@
     const fScope = document.getElementById("fScope");
     const shuffleBtn = document.getElementById("shufflePracticeBtn");
     const toggleAdvBtn = document.getElementById("toggleAdvFilterBtn");
+    const toggleAutoNextBtn = document.getElementById("toggleAutoNextBtn");
     const roundNext15Btn = document.getElementById("roundNext15Btn");
     const roundRedoWrongBtn = document.getElementById("roundRedoWrongBtn");
     const area = document.getElementById("contentArea");
+
+    if (toggleAutoNextBtn) {
+      toggleAutoNextBtn.addEventListener("click", () => {
+        state.autoNextOnCorrect = !state.autoNextOnCorrect;
+        saveState();
+        showToast(state.autoNextOnCorrect ? "已開啟：答對後自動跳至下一題" : "已關閉：手動切換下一題");
+        renderPractice(area);
+      });
+    }
 
     area.querySelectorAll("[data-qmode]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1212,6 +1469,7 @@
     // Objective options
     area.querySelectorAll("[data-opt-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        clearAutoNext();
         const chosen = Number(btn.dataset.optIdx);
         const isCorrect = chosen === q.answer;
         practiceState.sessionAnswers[q.id] = {
@@ -1221,6 +1479,17 @@
         };
         recordAttempt(q, isCorrect, chosen);
         renderPractice(area);
+        if (isCorrect && state.autoNextOnCorrect && practiceState.index < practiceState.list.length - 1) {
+          autoNextTimer = setTimeout(() => {
+            if (currentView !== "practice") return;
+            if (practiceState.index < practiceState.list.length - 1) {
+              practiceState.index++;
+              lastCardAnim = "card-anim-next";
+              renderPractice(area);
+              scrollToQuestionTop();
+            }
+          }, 680);
+        }
       });
     });
 
@@ -1267,20 +1536,27 @@
     }
 
     // Prev / Next
-    document.getElementById("prevQBtn").addEventListener("click", () => {
+    function goPracticePrev() {
+      clearAutoNext();
       if (practiceState.index > 0) {
         practiceState.index--;
+        lastCardAnim = "card-anim-prev";
         renderPractice(area);
         scrollToQuestionTop();
       }
-    });
-    document.getElementById("nextQBtn").addEventListener("click", () => {
+    }
+    function goPracticeNext() {
+      clearAutoNext();
       if (practiceState.index < practiceState.list.length - 1) {
         practiceState.index++;
+        lastCardAnim = "card-anim-next";
         renderPractice(area);
         scrollToQuestionTop();
       }
-    });
+    }
+    document.getElementById("prevQBtn").addEventListener("click", goPracticePrev);
+    document.getElementById("nextQBtn").addEventListener("click", goPracticeNext);
+    attachSwipeNavigation(document.getElementById("activeQuestionCard"), goPracticePrev, goPracticeNext);
 
     // Palette
     area.querySelectorAll("[data-pidx]").forEach((btn) => {
@@ -1335,6 +1611,7 @@
       } else {
         practiceState.codeDrafts[q.id] = editor.value;
       }
+      persistSession();
     });
 
     resetBtn.addEventListener("click", () => {
@@ -1783,6 +2060,7 @@
     });
     if (state.examHistory.length > 30) state.examHistory = state.examHistory.slice(0, 30);
     saveState();
+    persistSession();
 
     renderExam(area);
   }
@@ -1874,6 +2152,7 @@
           '<div class="card-header"><div class="card-title">📊 歷史模擬考成績單</div></div>' +
           '<div style="overflow-x:auto;">' + historyHtml + '</div>' +
         '</div>';
+      persistSession();
 
       area.querySelectorAll("[data-start-exam]").forEach((btn) => {
         btn.addEventListener("click", () => startExam(btn.dataset.startExam));
@@ -2058,6 +2337,7 @@
       '</div>';
 
     // Exam events
+    persistSession();
     area.querySelectorAll("[data-opt-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         examSession.answers[q.id] = Number(btn.dataset.optIdx);
@@ -2073,20 +2353,23 @@
       examSession.flagged[q.id] = !examSession.flagged[q.id];
       renderExam(area);
     });
-    document.getElementById("examPrevBtn").addEventListener("click", () => {
+    function goExamPrev() {
       if (examSession.index > 0) {
         examSession.index--;
         renderExam(area);
         scrollToQuestionTop();
       }
-    });
-    document.getElementById("examNextBtn").addEventListener("click", () => {
+    }
+    function goExamNext() {
       if (examSession.index < examSession.questions.length - 1) {
         examSession.index++;
         renderExam(area);
         scrollToQuestionTop();
       }
-    });
+    }
+    document.getElementById("examPrevBtn").addEventListener("click", goExamPrev);
+    document.getElementById("examNextBtn").addEventListener("click", goExamNext);
+    attachSwipeNavigation(document.getElementById("activeQuestionCard"), goExamPrev, goExamNext);
     area.querySelectorAll("[data-eidx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         examSession.index = Number(btn.dataset.eidx);
@@ -2711,7 +2994,7 @@
 
       const remoteState = await window.CloudSync.loadProgress();
       if (remoteState) {
-        state = Object.assign(defaultState(), remoteState);
+        state = mergeLocalAndRemoteState(state, remoteState);
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
       } else {
         // Brand new cloud account: push any existing local progress to cloud automatically
@@ -2719,9 +3002,16 @@
       }
 
       updateGlobalBadges();
-      rebuildPracticeList();
+      const restored = restoreSession();
+      if (!restored) {
+        rebuildPracticeList();
+      }
       renderCurrentView();
-      showToast("雲端題庫載入完成（共 " + cloudQuestions.length + " 題）");
+      if (restored && currentView === "practice" && practiceState.list.length > 0) {
+        showToast("已為您恢復上次刷題進度（第 " + (practiceState.index + 1) + " / " + practiceState.list.length + " 題）");
+      } else {
+        showToast("雲端題庫載入完成（共 " + cloudQuestions.length + " 題）");
+      }
     } catch (err) {
       area.innerHTML =
         '<div class="card empty-state"><div class="empty-state-icon">⚠️</div><h3>雲端題庫載入失敗</h3><p style="margin:8px 0 14px;color:var(--danger);">' +
@@ -2765,9 +3055,12 @@
     if (logoutBtn) {
       logoutBtn.addEventListener("click", async () => {
         await window.CloudSync.signOut();
+        clearPersistedSession();
         cloudQuestions = null;
         cloudPapers = null;
+        examSession = null;
         practiceState.list = [];
+        practiceState.initialized = false;
         practiceState.sessionAnswers = {};
         const gate = document.getElementById("authGate");
         if (gate) gate.classList.remove("hidden");
@@ -2809,6 +3102,31 @@
 
     bindAuthGateEvents();
 
+    // Register PWA Service Worker (only on http/https) and listen for install prompt
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+    let deferredInstallPrompt = null;
+    const pwaBtn = document.getElementById("pwaInstallBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (pwaBtn) pwaBtn.classList.remove("hidden");
+    });
+    if (pwaBtn) {
+      pwaBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        pwaBtn.classList.add("hidden");
+      });
+    }
+    window.addEventListener("appinstalled", () => {
+      if (pwaBtn) pwaBtn.classList.add("hidden");
+      showToast("已成功安裝至主畫面！");
+    });
+
     // Initialize Skulpt engine asynchronously
     window.PythonEngine.init((engineState, msg) => {
       const dot = document.getElementById("engineDot");
@@ -2829,7 +3147,10 @@
       updateCloudUi("local", "本地離線模式");
       await loadLocalQuestionScripts();
       updateGlobalBadges();
-      rebuildPracticeList();
+      const restored = restoreSession();
+      if (!restored) {
+        rebuildPracticeList();
+      }
       renderCurrentView();
     }
   }

@@ -1,0 +1,25 @@
+{
+  "name": "Python 等級考試（1-2級）題庫練習平臺",
+  "short_name": "Python考級",
+  "description": "Python 等級考試（1-2級）線上刷題、歷年真題模擬考與 Python & Turtle 實驗室",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#2563eb",
+  "background_color": "#f5f7fb",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
