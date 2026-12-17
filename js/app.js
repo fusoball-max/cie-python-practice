@@ -4,6 +4,7 @@
   // ==================== State Management ====================
   function defaultState() {
     return {
+      targetLevel: "1", // "1" | "2" | "all"
       records: {},
       wrongBook: {},
       favorites: [],
@@ -12,6 +13,18 @@
       customQuestions: [],
       activityDates: [todayStr()]
     };
+  }
+
+  function countTodayPracticed() {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const ts = startOfToday.getTime();
+    let cnt = 0;
+    Object.keys(state.records || {}).forEach((id) => {
+      const r = state.records[id];
+      if (r && r.updatedAt && r.updatedAt >= ts) cnt++;
+    });
+    return cnt;
   }
 
   function todayStr() {
@@ -258,6 +271,11 @@
     const wrongBadge = document.getElementById("navWrongCount");
     wrongBadge.textContent = stats.wrongCount;
     wrongBadge.style.display = stats.wrongCount > 0 ? "inline-block" : "none";
+    const mobileDot = document.getElementById("mobileWrongDot");
+    if (mobileDot) {
+      mobileDot.textContent = stats.wrongCount > 99 ? "99+" : String(stats.wrongCount);
+      mobileDot.classList.toggle("hidden", stats.wrongCount === 0);
+    }
     document.getElementById("streakDays").textContent = computeStreak();
     document.getElementById("topAccuracy").textContent = stats.accuracy + "%";
   }
@@ -272,6 +290,10 @@
     type: "all",
     topic: "all",
     scope: "all",
+    quickMode: "daily", // daily | chapter | single | truefalse | coding | real | custom
+    roundLabel: "",
+    showAdvancedFilters: false,
+    initialized: false,
     instantFeedback: true,
     list: [],
     index: 0,
@@ -334,14 +356,73 @@
   };
 
   const VIEW_META = {
-    dashboard: { title: "學習總覽", sub: "Python 等級考試（1-2級）備考儀表板" },
-    practice: { title: "專項刷題", sub: "按級別、題型與考綱知識點精準訓練，附教學提示與解析" },
-    exam: { title: "全真模擬考", sub: "依 Python 等級考試標準分值與 60 分鐘限時組卷，交卷即出診斷報告" },
-    playground: { title: "Python & Turtle 實驗室", sub: "免安裝瀏覽器即時執行 Python 3 程式碼與海龜繪圖，備課演示利器" },
-    wrongbook: { title: "錯題本與收藏", sub: "集中攻克高頻錯題、管理收藏題目與個人備考筆記" },
+    dashboard: { title: "今日學習", sub: "按部就班完成每日小目標，輕鬆拿下 Python 等級考試（1-2級）" },
+    practice: { title: "開始刷題", sub: "小目標分組練習，每題均附即時解析與考點說明" },
+    exam: { title: "真題模擬考", sub: "41 套歷年真題整卷考場 + 60 分鐘標準組卷，交卷即出診斷報告" },
+    playground: { title: "Python & Turtle 實驗室", sub: "免安裝瀏覽器即時執行 Python 3 程式碼與海龜繪圖" },
+    wrongbook: { title: "錯題與收藏", sub: "集中攻克高頻錯題、管理收藏題目與個人備考筆記" },
     syllabus: { title: "考綱速查手冊", sub: "Python 等級考試（1-2級）考點對照、Turtle 指令表與資料型別比較" },
     manage: { title: "題庫與備份", sub: "匯出/還原學習進度、新增個人題目或批次匯入 JSON 題庫" }
   };
+
+  function startDailyRound(levelOpt, count) {
+    const lvl = levelOpt || state.targetLevel || "1";
+    const targetCount = count || 15;
+    const pool = getAllQuestions().filter((q) => {
+      if (lvl !== "all" && String(q.level) !== String(lvl)) return false;
+      return q.type === "single" || q.type === "truefalse";
+    });
+
+    // Prioritize up to 3 wrong-book items for spaced review + unanswered items
+    const wrongPool = shuffleArray(pool.filter((q) => state.wrongBook[q.id])).slice(0, 3);
+    const usedIds = new Set(wrongPool.map((q) => q.id));
+    const unanswered = shuffleArray(
+      pool.filter((q) => !usedIds.has(q.id) && !(state.records[q.id] && state.records[q.id].attempts > 0))
+    );
+    const chosen = [...wrongPool, ...unanswered.slice(0, Math.max(0, targetCount - wrongPool.length))];
+
+    if (chosen.length < targetCount) {
+      const chosenIds = new Set(chosen.map((q) => q.id));
+      const rest = shuffleArray(pool.filter((q) => !chosenIds.has(q.id)));
+      chosen.push(...rest.slice(0, targetCount - chosen.length));
+    }
+
+    const lvlLabel = lvl === "1" ? "Python 1級" : lvl === "2" ? "Python 2級" : "Python 1-2級";
+    practiceState.source = "all";
+    practiceState.paperId = "all";
+    practiceState.level = lvl;
+    practiceState.type = "all";
+    practiceState.topic = "all";
+    practiceState.scope = "all";
+    practiceState.quickMode = "daily";
+    practiceState.roundLabel = "今日推薦 15 題 · " + lvlLabel;
+    practiceState.showAdvancedFilters = false;
+    practiceState.initialized = true;
+    practiceState.sessionAnswers = {};
+    practiceState.list = chosen;
+    practiceState.index = 0;
+  }
+
+  function startChapterRound(level, topic, limit) {
+    const batchSize = limit || 15;
+    const pool = getAllQuestions().filter((q) => String(q.level) === String(level) && q.topic === topic);
+    const unanswered = pool.filter((q) => !(state.records[q.id] && state.records[q.id].attempts > 0));
+    const chosen = (unanswered.length > 0 ? unanswered : pool).slice(0, batchSize);
+
+    practiceState.source = "all";
+    practiceState.paperId = "all";
+    practiceState.level = String(level);
+    practiceState.type = "all";
+    practiceState.topic = topic;
+    practiceState.scope = "all";
+    practiceState.quickMode = "chapter";
+    practiceState.roundLabel = "第 " + level + " 級闖關 · " + topic + "（本輪 " + chosen.length + " 題）";
+    practiceState.showAdvancedFilters = false;
+    practiceState.initialized = true;
+    practiceState.sessionAnswers = {};
+    practiceState.list = chosen;
+    practiceState.index = 0;
+  }
 
   function navigate(view) {
     if (examSession && !examSession.submitted && view !== "exam") {
@@ -369,7 +450,7 @@
 
   function doNavigate(view) {
     currentView = view;
-    document.querySelectorAll(".nav-item").forEach((btn) => {
+    document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === view);
     });
     const meta = VIEW_META[view] || VIEW_META.dashboard;
@@ -392,12 +473,21 @@
     else if (currentView === "manage") renderManage(area);
   }
 
-  // ==================== View 1: Dashboard ====================
+  // ==================== View 1: Guided Dashboard ====================
   function renderDashboard(area) {
     const stats = computeGlobalStats();
     const all = getAllQuestions();
-    const topicsByLevel = { 1: {}, 2: {} };
+    const target = state.targetLevel || "1";
+    const todayDone = countTodayPracticed();
+    const dailyGoal = 15;
+    const dailyPct = Math.min(100, Math.round((todayDone / dailyGoal) * 100));
 
+    const chapterOrder = {
+      1: ["開發環境與IDLE", "變數與命名規則", "輸入輸出與型別轉換", "運算子與表達式", "Turtle海龜繪圖"],
+      2: ["列表與元組", "字串進階操作", "字典集合與range", "分支結構", "循環與流程控制"]
+    };
+
+    const topicsByLevel = { 1: {}, 2: {} };
     all.forEach((q) => {
       const lvl = q.level === 2 ? 2 : 1;
       if (!topicsByLevel[lvl][q.topic]) {
@@ -411,30 +501,71 @@
       }
     });
 
-    function buildTopicBars(level) {
+    function buildChapterCards(level) {
       const map = topicsByLevel[level];
-      return Object.keys(map)
-        .map((topic) => {
+      const ordered = chapterOrder[level].filter((t) => map[t]);
+      Object.keys(map).forEach((t) => {
+        if (!ordered.includes(t)) ordered.push(t);
+      });
+      return ordered
+        .map((topic, idx) => {
           const info = map[topic];
           const pct = info.total > 0 ? Math.round((info.correct / info.total) * 100) : 0;
+          let statusBadge = '<span class="tag tag-topic">未開始</span>';
+          if (pct >= 80) statusBadge = '<span class="tag tag-l1">已通關 ✓</span>';
+          else if (info.done > 0) statusBadge = '<span class="tag tag-type">進行中</span>';
           return (
-            '<div class="topic-row" data-jump-level="' + level + '" data-jump-topic="' + escapeHtml(topic) + '">' +
-            '<div class="topic-row-top">' +
-            '<span><strong>' + escapeHtml(topic) + '</strong></span>' +
-            '<span style="color:var(--text-muted)">掌握 ' + info.correct + '/' + info.total + ' (' + pct + '%)</span>' +
-            '</div>' +
-            '<div class="progress-track"><div class="progress-fill l' + level + '" style="width:' + pct + '%"></div></div>' +
-            '</div>'
+            '<button class="chapter-card" data-chapter-level="' + level + '" data-chapter-topic="' + escapeHtml(topic) + '">' +
+              '<div class="chapter-top">' +
+                '<span class="chapter-title">第 ' + (idx + 1) + ' 關 · ' + escapeHtml(topic) + '</span>' +
+                statusBadge +
+              '</div>' +
+              '<div class="progress-track"><div class="progress-fill l' + level + '" style="width:' + pct + '%"></div></div>' +
+              '<div class="chapter-meta">' +
+                '<span>已掌握 ' + info.correct + ' / ' + info.total + ' 題</span>' +
+                '<span style="color:var(--primary);font-weight:600;">刷 15 題 →</span>' +
+              '</div>' +
+            '</button>'
           );
         })
         .join("");
     }
 
+    const levelName = target === "1" ? "Python 1級" : target === "2" ? "Python 2級" : "Python 1-2級";
+    const heroHeadline =
+      todayDone >= dailyGoal
+        ? "🎉 今日 15 題小目標已達成！"
+        : stats.attempted === 0
+        ? "👋 歡迎開始備考！先做 15 題熱身吧"
+        : "💪 繼續推進 " + levelName + " 每日練習";
+
+    const heroSub =
+      todayDone >= dailyGoal
+        ? "今日已完成 " + todayDone + " 題，可以再加練一輪，或挑戰一套歷年真題模擬考！"
+        : "不用被千題題庫嚇到——系統已從 " + levelName + " 為您挑好 15 道必練題，約 8 分鐘就能完成一輪。";
+
+    const secondaryBtnText =
+      stats.wrongCount > 0 ? "📌 複習錯題本 (" + stats.wrongCount + " 題)" : "📝 挑戰最新歷年真題卷";
+
+    const chaptersHtml =
+      (target === "1" || target === "all"
+        ? '<div style="margin-bottom:' + (target === "all" ? "20px" : "0") + ';">' +
+            '<div style="font-size:13.5px;font-weight:700;color:var(--l1-color);margin-bottom:10px;">🟢 Python 1級 · 5 大考綱關卡（基礎語法與 Turtle 繪圖）</div>' +
+            '<div class="chapter-grid">' + buildChapterCards(1) + '</div>' +
+          '</div>'
+        : "") +
+      (target === "2" || target === "all"
+        ? '<div>' +
+            '<div style="font-size:13.5px;font-weight:700;color:var(--l2-color);margin-bottom:10px;">🟣 Python 2級 · 5 大考綱關卡（核心資料型別與流程控制）</div>' +
+            '<div class="chapter-grid">' + buildChapterCards(2) + '</div>' +
+          '</div>'
+        : "");
+
     const recentExamsHtml =
       (state.examHistory || []).length === 0
-        ? '<div class="empty-state" style="padding:24px 10px;"><p>尚未參加模擬考，快來測試一下目前的備考水平吧！</p></div>'
+        ? '<div class="empty-state" style="padding:20px 10px;"><p style="font-size:13.5px;">刷完基礎章節後，推薦挑戰 41 套歷年真題整卷模擬！</p></div>'
         : state.examHistory
-            .slice(0, 5)
+            .slice(0, 4)
             .map((ex) => {
               const pass = ex.score >= 60;
               return (
@@ -447,113 +578,123 @@
             .join("");
 
     area.innerHTML =
-      '<div class="stats-grid">' +
-        '<div class="stat-card">' +
-          '<div class="stat-label"><span>已刷題進度</span><span>📚</span></div>' +
-          '<div class="stat-value">' + stats.attempted + '<span style="font-size:16px;font-weight:500;color:var(--text-muted)"> / ' + stats.total + '</span></div>' +
-          '<div class="stat-sub">覆蓋 Python 1-2 級全考綱</div>' +
+      '<div class="hero-start-card">' +
+        '<div class="hero-left">' +
+          '<div class="target-pills" role="group" aria-label="切換備考級別">' +
+            '<button class="target-pill' + (target === "1" ? " active" : "") + '" data-target-level="1">🟢 衝刺 Python 1級</button>' +
+            '<button class="target-pill' + (target === "2" ? " active" : "") + '" data-target-level="2">🟣 衝刺 Python 2級</button>' +
+            '<button class="target-pill' + (target === "all" ? " active" : "") + '" data-target-level="all">🎯 1-2級一起練</button>' +
+          '</div>' +
+          '<div class="hero-title">' + heroHeadline + '</div>' +
+          '<div class="hero-desc">' + heroSub + '</div>' +
+          '<div class="daily-goal-bar">' +
+            '<div class="daily-goal-meta"><span>今日練習進度</span><strong>' + todayDone + ' / ' + dailyGoal + ' 題</strong></div>' +
+            '<div class="daily-goal-track"><div class="daily-goal-fill" style="width:' + dailyPct + '%"></div></div>' +
+          '</div>' +
         '</div>' +
-        '<div class="stat-card">' +
-          '<div class="stat-label"><span>累計正確率</span><span>🎯</span></div>' +
-          '<div class="stat-value" style="color:var(--primary)">' + stats.accuracy + '%</div>' +
-          '<div class="stat-sub">已掌握 ' + stats.correct + ' 道題目</div>' +
-        '</div>' +
-        '<div class="stat-card">' +
-          '<div class="stat-label"><span>錯題本待複習</span><span>📌</span></div>' +
-          '<div class="stat-value" style="color:' + (stats.wrongCount > 0 ? "var(--amber)" : "var(--success)") + '">' + stats.wrongCount + '</div>' +
-          '<div class="stat-sub">答錯自動收錄，重做可移出</div>' +
-        '</div>' +
-        '<div class="stat-card">' +
-          '<div class="stat-label"><span>模擬考最高分</span><span>🏆</span></div>' +
-          '<div class="stat-value" style="color:var(--l2-color)">' + (stats.bestExam || "--") + '</div>' +
-          '<div class="stat-sub">官方標準 60 分及格 / 90 分優秀</div>' +
+        '<div class="hero-actions">' +
+          '<button class="hero-cta-btn" id="heroStartDailyBtn">🚀 ' + (todayDone >= dailyGoal ? "再來 15 題練習" : "開始今日 15 題") + '</button>' +
+          '<button class="hero-sub-btn" id="heroSecondaryBtn">' + secondaryBtnText + '</button>' +
         '</div>' +
       '</div>' +
 
-      '<div class="three-col" style="margin-bottom:22px;">' +
-        '<button class="action-card" id="quickStartL1Exam">' +
-          '<div class="action-card-title"><span>🟢 Python 1級全真模擬</span><span class="tag tag-l1">60分鐘</span></div>' +
-          '<div class="action-card-desc">25單選 + 10判斷 + 2實操（含 Turtle），100% 貼合 Python 等級考試一級考卷結構</div>' +
+      '<div class="roadmap-strip">' +
+        '<button class="roadmap-step" id="roadmapStep1">' +
+          '<span class="step-num">1</span>' +
+          '<div><div class="step-title">先看考綱重點</div><div class="step-desc">3 分鐘速覽核心語法、Turtle 指令與常見陷阱</div></div>' +
         '</button>' +
-        '<button class="action-card" id="quickStartL2Exam">' +
-          '<div class="action-card-title"><span>🟣 Python 2級全真模擬</span><span class="tag tag-l2">60分鐘</span></div>' +
-          '<div class="action-card-desc">25單選 + 10判斷 + 2實操（分支/循環/列表/字串/字典），自動 OJ 評分</div>' +
+        '<button class="roadmap-step" id="roadmapStep2">' +
+          '<span class="step-num">2</span>' +
+          '<div><div class="step-title">按關卡逐章突破</div><div class="step-desc">每關每次 15 題，答錯自動收進錯題本</div></div>' +
         '</button>' +
-        '<button class="action-card" id="quickStartTeacherPractice">' +
-          '<div class="action-card-title"><span>👩‍🏫 指導教師高頻易錯特訓</span><span class="tag tag-teacher">重點題</span></div>' +
-          '<div class="action-card-desc">精選學生最常踩坑的語法與除錯題，附課堂講解話術與評分提醒</div>' +
+        '<button class="roadmap-step" id="roadmapStep3">' +
+          '<span class="step-num">3</span>' +
+          '<div><div class="step-title">歷年真題整卷模考</div><div class="step-desc">41 套 2019–2025 真題 60 分鐘實戰驗收</div></div>' +
         '</button>' +
+      '</div>' +
+
+      '<div class="card" id="chapterRoadmapSection" style="margin-bottom:20px;">' +
+        '<div class="card-header" style="flex-wrap:wrap;">' +
+          '<div class="card-title">🗺️ 章節闖關地圖（點擊任一關卡開始 15 題專項突破）</div>' +
+          '<span style="font-size:12.5px;color:var(--text-muted)">總進度：已刷 ' + stats.attempted + ' / ' + stats.total + ' 題 · 正確率 ' + stats.accuracy + '%</span>' +
+        '</div>' +
+        chaptersHtml +
       '</div>' +
 
       '<div class="two-col">' +
         '<div class="card">' +
-          '<div class="card-header">' +
-            '<div class="card-title">🗺️ 考綱知識點掌握圖譜</div>' +
-            '<span style="font-size:12px;color:var(--text-muted)">點擊任意考點立即專項刷題</span>' +
-          '</div>' +
-          '<div style="margin-bottom:14px;">' +
-            '<div style="font-size:13px;font-weight:700;color:var(--l1-color);margin-bottom:6px;">Python 1級考綱（基礎語法與 Turtle 繪圖）</div>' +
-            buildTopicBars(1) +
-          '</div>' +
-          '<div>' +
-            '<div style="font-size:13px;font-weight:700;color:var(--l2-color);margin-bottom:6px;">Python 2級考綱（六大資料型別與流程控制）</div>' +
-            buildTopicBars(2) +
+          '<div class="card-header"><div class="card-title">📊 個人學習數據</div></div>' +
+          '<div class="stats-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:0;">' +
+            '<div class="stat-card" style="box-shadow:none;background:var(--bg-subtle);">' +
+              '<div class="stat-label"><span>累計已掌握</span><span>✅</span></div>' +
+              '<div class="stat-value" style="font-size:24px;color:var(--success)">' + stats.correct + '</div>' +
+            '</div>' +
+            '<div class="stat-card" style="box-shadow:none;background:var(--bg-subtle);">' +
+              '<div class="stat-label"><span>累計正確率</span><span>🎯</span></div>' +
+              '<div class="stat-value" style="font-size:24px;color:var(--primary)">' + stats.accuracy + '%</div>' +
+            '</div>' +
+            '<div class="stat-card" style="box-shadow:none;background:var(--bg-subtle);">' +
+              '<div class="stat-label"><span>待複習錯題</span><span>📌</span></div>' +
+              '<div class="stat-value" style="font-size:24px;color:' + (stats.wrongCount > 0 ? "var(--amber)" : "var(--success)") + '">' + stats.wrongCount + '</div>' +
+            '</div>' +
+            '<div class="stat-card" style="box-shadow:none;background:var(--bg-subtle);">' +
+              '<div class="stat-label"><span>模擬考最高分</span><span>🏆</span></div>' +
+              '<div class="stat-value" style="font-size:24px;color:var(--l2-color)">' + (stats.bestExam || "--") + '</div>' +
+            '</div>' +
           '</div>' +
         '</div>' +
 
-        '<div style="display:flex;flex-direction:column;gap:20px;">' +
-          '<div class="card">' +
-            '<div class="card-header">' +
-              '<div class="card-title">📜 最近模擬考紀錄</div>' +
-              '<button class="btn btn-sm btn-outline" id="goExamBtn">前往考場</button>' +
-            '</div>' +
-            recentExamsHtml +
+        '<div class="card">' +
+          '<div class="card-header">' +
+            '<div class="card-title">📜 最近模擬考紀錄</div>' +
+            '<button class="btn btn-sm btn-outline" id="goExamBtn">前往考場</button>' +
           '</div>' +
-
-          '<div class="card">' +
-            '<div class="card-header">' +
-              '<div class="card-title">💡 指導教師備考建議</div>' +
-            '</div>' +
-            '<ul style="padding-left:18px;font-size:13.5px;color:var(--text-secondary);display:flex;flex-direction:column;gap:8px;">' +
-              '<li><strong>一級關鍵</strong>：重點練熟 <code class="code-inline">input()</code> 轉型、整除 <code class="code-inline">//</code> 與取餘 <code class="code-inline">%</code> 拆位，以及 <code class="code-inline">turtle</code> 畫圓起點 <code class="code-inline">(0, -r)</code> 與外角公式 <code class="code-inline">360/n</code>。</li>' +
-              '<li><strong>二級關鍵</strong>：熟記六大資料型別可變性、<code class="code-inline">sort()</code> 回傳 <code class="code-inline">None</code>、空集合 <code class="code-inline">set()</code>、<code class="code-inline">if-elif</code> 順序與 <code class="code-inline">break/continue</code> 追蹤。</li>' +
-              '<li><strong>實操搶分</strong>：利用本平臺的 <strong>OJ 自動評測</strong> 與 <strong>Turtle 畫布</strong>，每題務必親手寫過並測完邊界用例。</li>' +
-            '</ul>' +
-          '</div>' +
+          recentExamsHtml +
         '</div>' +
       '</div>';
 
-    area.querySelectorAll("[data-jump-topic]").forEach((el) => {
+    area.querySelectorAll("[data-target-level]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.targetLevel = btn.dataset.targetLevel;
+        saveState();
+        renderDashboard(area);
+      });
+    });
+
+    document.getElementById("heroStartDailyBtn").addEventListener("click", () => {
+      startDailyRound(state.targetLevel, 15);
+      doNavigate("practice");
+    });
+
+    document.getElementById("heroSecondaryBtn").addEventListener("click", () => {
+      if (stats.wrongCount > 0) {
+        doNavigate("wrongbook");
+      } else {
+        examPapersTab = state.targetLevel === "2" ? "2" : "1";
+        doNavigate("exam");
+      }
+    });
+
+    document.getElementById("roadmapStep1").addEventListener("click", () => {
+      syllabusTab = state.targetLevel === "2" ? "level2" : "overview";
+      doNavigate("syllabus");
+    });
+    document.getElementById("roadmapStep2").addEventListener("click", () => {
+      const sec = document.getElementById("chapterRoadmapSection");
+      if (sec) sec.scrollIntoView({ behavior: "smooth" });
+    });
+    document.getElementById("roadmapStep3").addEventListener("click", () => {
+      examPapersTab = state.targetLevel === "2" ? "2" : "1";
+      doNavigate("exam");
+    });
+
+    area.querySelectorAll("[data-chapter-topic]").forEach((el) => {
       el.addEventListener("click", () => {
-        practiceState.source = "all";
-        practiceState.paperId = "all";
-        practiceState.level = el.dataset.jumpLevel;
-        practiceState.topic = el.dataset.jumpTopic;
-        practiceState.type = "all";
-        practiceState.scope = "all";
-        rebuildPracticeList();
+        startChapterRound(el.dataset.chapterLevel, el.dataset.chapterTopic, 15);
         doNavigate("practice");
       });
     });
 
-    document.getElementById("quickStartL1Exam").addEventListener("click", () => {
-      doNavigate("exam");
-      startExam("level1");
-    });
-    document.getElementById("quickStartL2Exam").addEventListener("click", () => {
-      doNavigate("exam");
-      startExam("level2");
-    });
-    document.getElementById("quickStartTeacherPractice").addEventListener("click", () => {
-      practiceState.source = "all";
-      practiceState.paperId = "all";
-      practiceState.level = "all";
-      practiceState.type = "all";
-      practiceState.topic = "all";
-      practiceState.scope = "teacher";
-      rebuildPracticeList();
-      doNavigate("practice");
-    });
     document.getElementById("goExamBtn").addEventListener("click", () => doNavigate("exam"));
   }
 
@@ -582,7 +723,9 @@
   }
 
   function renderPractice(area) {
-    if (practiceState.list.length === 0) {
+    if (!practiceState.initialized && getAllQuestions().length > 0) {
+      startDailyRound(state.targetLevel || "1", 15);
+    } else if (practiceState.list.length === 0 && practiceState.quickMode !== "custom") {
       rebuildPracticeList();
     }
 
@@ -600,12 +743,31 @@
         .map((p) => '<option value="' + escapeHtml(p.paperId) + '"' + (practiceState.paperId === p.paperId ? " selected" : "") + ">" + escapeHtml(p.title) + " (" + p.total + "題)</option>")
         .join("");
 
+    const quickBarHtml =
+      '<div class="practice-quick-bar">' +
+        '<div class="quick-chips">' +
+          '<button class="quick-chip' + (practiceState.quickMode === "daily" ? " active" : "") + '" data-qmode="daily">🌟 今日 15 題</button>' +
+          '<button class="quick-chip' + (practiceState.quickMode === "single" ? " active" : "") + '" data-qmode="single">單選題</button>' +
+          '<button class="quick-chip' + (practiceState.quickMode === "truefalse" ? " active" : "") + '" data-qmode="truefalse">判斷題</button>' +
+          '<button class="quick-chip' + (practiceState.quickMode === "coding" ? " active" : "") + '" data-qmode="coding">🐢 編程與Turtle</button>' +
+          '<button class="quick-chip' + (practiceState.quickMode === "real" ? " active" : "") + '" data-qmode="real">📜 歷年真題</button>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;margin-left:auto;">' +
+          '<span style="font-size:12.5px;color:var(--text-muted);">' +
+            (practiceState.roundLabel ? '<strong>' + escapeHtml(practiceState.roundLabel) + '</strong> · ' : '') +
+            '共 <strong>' + practiceState.list.length + '</strong> 題' +
+          '</span>' +
+          '<button class="btn btn-sm btn-outline" id="toggleAdvFilterBtn">' + (practiceState.showAdvancedFilters ? "收起篩選 ▴" : "⚙️ 進階篩選 ▾") + '</button>' +
+        '</div>' +
+      '</div>';
+
     const filterHtml =
-      '<div class="filter-bar">' +
+      quickBarHtml +
+      '<div class="filter-bar' + (practiceState.showAdvancedFilters ? "" : " hidden") + '" id="advancedFilterWrap">' +
         '<div class="filter-group"><label>題源</label><select class="filter-select" id="fSource">' +
           '<option value="all"' + (practiceState.source === "all" ? " selected" : "") + '>全部題庫</option>' +
-          '<option value="real"' + (practiceState.source === "real" ? " selected" : "") + '>官方歷年真題</option>' +
-          '<option value="curated"' + (practiceState.source === "curated" ? " selected" : "") + '>精選模擬題(含OJ/教師提示)</option>' +
+          '<option value="real"' + (practiceState.source === "real" ? " selected" : "") + '>歷年真題</option>' +
+          '<option value="curated"' + (practiceState.source === "curated" ? " selected" : "") + '>精選模擬題(含OJ)</option>' +
         '</select></div>' +
         '<div class="filter-group"><label>級別</label><select class="filter-select" id="fLevel">' +
           '<option value="all"' + (practiceState.level === "all" ? " selected" : "") + '>全部 (1-2級)</option>' +
@@ -623,12 +785,11 @@
         '<div class="filter-group"><label>範圍</label><select class="filter-select" id="fScope">' +
           '<option value="all"' + (practiceState.scope === "all" ? " selected" : "") + '>全部題目</option>' +
           '<option value="unanswered"' + (practiceState.scope === "unanswered" ? " selected" : "") + '>僅未做題</option>' +
-          '<option value="teacher"' + (practiceState.scope === "teacher" ? " selected" : "") + '>教師高頻重點</option>' +
+          '<option value="teacher"' + (practiceState.scope === "teacher" ? " selected" : "") + '>高頻易錯重點</option>' +
           '<option value="wrong"' + (practiceState.scope === "wrong" ? " selected" : "") + '>錯題本題目</option>' +
           '<option value="favorite"' + (practiceState.scope === "favorite" ? " selected" : "") + '>已收藏題目</option>' +
         '</select></div>' +
         '<button class="btn btn-sm btn-outline" id="shufflePracticeBtn">🔀 隨機打亂</button>' +
-        '<span style="margin-left:auto;font-size:13px;color:var(--text-muted)">共 <strong>' + practiceState.list.length + '</strong> 題</span>' +
       '</div>';
 
     if (practiceState.list.length === 0) {
@@ -637,18 +798,12 @@
         '<div class="card empty-state">' +
           '<div class="empty-state-icon">🔍</div>' +
           '<h3>目前篩選條件下沒有符合的題目</h3>' +
-          '<p style="margin:8px 0 16px;">試試切換為「全部題目」或調整其他條件。</p>' +
-          '<button class="btn btn-primary" id="resetFilterBtn">重設篩選條件</button>' +
+          '<p style="margin:8px 0 16px;">可以點下方按鈕開啟一組新的今日推薦 15 題。</p>' +
+          '<button class="btn btn-primary" id="resetFilterBtn">🌟 開始今日 15 題</button>' +
         '</div>';
       bindPracticeFilterEvents();
       document.getElementById("resetFilterBtn").addEventListener("click", () => {
-        practiceState.source = "all";
-        practiceState.paperId = "all";
-        practiceState.level = "all";
-        practiceState.type = "all";
-        practiceState.topic = "all";
-        practiceState.scope = "all";
-        rebuildPracticeList();
+        startDailyRound(state.targetLevel || "1", 15);
         renderPractice(area);
       });
       return;
@@ -659,6 +814,37 @@
     const sess = practiceState.sessionAnswers[q.id] || {};
     const isFav = state.favorites.includes(q.id);
     const inWrong = !!state.wrongBook[q.id];
+
+    // Check if a bite-sized round (<= 30 questions) is 100% completed!
+    let roundSummaryHtml = "";
+    if (practiceState.list.length > 0 && practiceState.list.length <= 30) {
+      let doneInRound = 0;
+      let correctInRound = 0;
+      const wrongIdsInRound = [];
+      practiceState.list.forEach((item) => {
+        const s = practiceState.sessionAnswers[item.id];
+        if (s && s.submitted) {
+          doneInRound++;
+          if (s.isCorrect) correctInRound++;
+          else wrongIdsInRound.push(item.id);
+        }
+      });
+      if (doneInRound === practiceState.list.length) {
+        const roundAcc = Math.round((correctInRound / practiceState.list.length) * 100);
+        roundSummaryHtml =
+          '<div class="round-summary-card">' +
+            '<div style="font-size:28px;margin-bottom:4px;">' + (roundAcc >= 80 ? "🎉" : "👏") + '</div>' +
+            '<h3 style="font-size:18px;margin-bottom:4px;">本輪 ' + practiceState.list.length + ' 題練習完成！</h3>' +
+            '<p style="font-size:14px;color:var(--text-secondary);margin-bottom:14px;">答對 <strong>' + correctInRound + ' / ' + practiceState.list.length + '</strong> 題 · 本輪正確率 <strong style="color:var(--primary)">' + roundAcc + '%</strong></p>' +
+            '<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">' +
+              (wrongIdsInRound.length > 0
+                ? '<button class="btn btn-amber" id="roundRedoWrongBtn">🔁 重練本輪錯題 (' + wrongIdsInRound.length + ' 題)</button>'
+                : '') +
+              '<button class="btn btn-primary" id="roundNext15Btn">🚀 再來一組 15 題</button>' +
+            '</div>' +
+          '</div>';
+      }
+    }
 
     const questionBodyHtml =
       q.type === "coding"
@@ -695,6 +881,7 @@
 
     area.innerHTML =
       filterHtml +
+      roundSummaryHtml +
       '<div class="practice-layout">' +
         '<div class="card">' +
           '<div class="question-meta">' +
@@ -880,11 +1067,76 @@
     const fTopic = document.getElementById("fTopic");
     const fScope = document.getElementById("fScope");
     const shuffleBtn = document.getElementById("shufflePracticeBtn");
+    const toggleAdvBtn = document.getElementById("toggleAdvFilterBtn");
+    const roundNext15Btn = document.getElementById("roundNext15Btn");
+    const roundRedoWrongBtn = document.getElementById("roundRedoWrongBtn");
     const area = document.getElementById("contentArea");
+
+    area.querySelectorAll("[data-qmode]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.qmode;
+        const targetLvl = state.targetLevel || "1";
+        practiceState.initialized = true;
+        practiceState.sessionAnswers = {};
+        if (mode === "daily") {
+          startDailyRound(targetLvl, 15);
+        } else if (mode === "single" || mode === "truefalse" || mode === "coding") {
+          practiceState.source = "all";
+          practiceState.paperId = "all";
+          practiceState.level = targetLvl;
+          practiceState.type = mode;
+          practiceState.topic = "all";
+          practiceState.scope = "all";
+          practiceState.quickMode = mode;
+          practiceState.roundLabel = "";
+          rebuildPracticeList();
+        } else if (mode === "real") {
+          practiceState.source = "real";
+          practiceState.paperId = "all";
+          practiceState.level = targetLvl;
+          practiceState.type = "all";
+          practiceState.topic = "all";
+          practiceState.scope = "all";
+          practiceState.quickMode = "real";
+          practiceState.roundLabel = "";
+          rebuildPracticeList();
+        }
+        renderPractice(area);
+      });
+    });
+
+    if (toggleAdvBtn) {
+      toggleAdvBtn.addEventListener("click", () => {
+        practiceState.showAdvancedFilters = !practiceState.showAdvancedFilters;
+        renderPractice(area);
+      });
+    }
+
+    if (roundNext15Btn) {
+      roundNext15Btn.addEventListener("click", () => {
+        startDailyRound(state.targetLevel || "1", 15);
+        renderPractice(area);
+      });
+    }
+
+    if (roundRedoWrongBtn) {
+      roundRedoWrongBtn.addEventListener("click", () => {
+        const wrongIds = practiceState.list
+          .filter((it) => practiceState.sessionAnswers[it.id] && !practiceState.sessionAnswers[it.id].isCorrect)
+          .map((it) => it.id);
+        practiceState.sessionAnswers = {};
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = "本輪錯題重練 (" + wrongIds.length + " 題)";
+        rebuildPracticeList(wrongIds);
+        renderPractice(area);
+      });
+    }
 
     if (fSource) {
       fSource.addEventListener("change", () => {
         practiceState.source = fSource.value;
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = "";
         if (practiceState.source === "curated") practiceState.paperId = "all";
         rebuildPracticeList();
         renderPractice(area);
@@ -893,6 +1145,8 @@
     if (fPaper) {
       fPaper.addEventListener("change", () => {
         practiceState.paperId = fPaper.value;
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = "";
         if (practiceState.paperId !== "all") practiceState.source = "all";
         rebuildPracticeList();
         renderPractice(area);
@@ -903,6 +1157,8 @@
         practiceState.level = fLevel.value;
         practiceState.topic = "all";
         practiceState.paperId = "all";
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = "";
         rebuildPracticeList();
         renderPractice(area);
       });
@@ -1622,6 +1878,10 @@
           practiceState.type = "all";
           practiceState.topic = "all";
           practiceState.scope = "all";
+          practiceState.quickMode = "custom";
+          practiceState.roundLabel = "歷年真題整卷刷題";
+          practiceState.initialized = true;
+          practiceState.sessionAnswers = {};
           rebuildPracticeList();
           doNavigate("practice");
         });
@@ -2039,6 +2299,9 @@
         practiceState.type = "all";
         practiceState.topic = "all";
         practiceState.scope = "all";
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = wrongbookTab === "wrong" ? "錯題集中重練" : wrongbookTab === "favorite" ? "收藏題目重練" : "筆記題目複習";
+        practiceState.initialized = true;
         practiceState.sessionAnswers = {};
         rebuildPracticeList(source.map((q) => q.id));
         doNavigate("practice");
@@ -2047,6 +2310,9 @@
     area.querySelectorAll("[data-redo-one]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const qid = btn.dataset.redoOne;
+        practiceState.quickMode = "custom";
+        practiceState.roundLabel = "單題精準複習";
+        practiceState.initialized = true;
         delete practiceState.sessionAnswers[qid];
         rebuildPracticeList([qid]);
         doNavigate("practice");
@@ -2146,11 +2412,7 @@
     });
     area.querySelectorAll("[data-syl-topic]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        practiceState.level = btn.dataset.sylLevel;
-        practiceState.topic = btn.dataset.sylTopic;
-        practiceState.type = "all";
-        practiceState.scope = "all";
-        rebuildPracticeList();
+        startChapterRound(btn.dataset.sylLevel, btn.dataset.sylTopic, 15);
         doNavigate("practice");
       });
     });
@@ -2493,7 +2755,7 @@
   }
 
   async function bootstrap() {
-    document.querySelectorAll(".nav-item").forEach((btn) => {
+    document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((btn) => {
       btn.addEventListener("click", () => navigate(btn.dataset.view));
     });
     const sidebarEl = document.getElementById("sidebar");

@@ -49,27 +49,30 @@
       </div>
 
       <nav class="nav-list" aria-label="主導覽">
+        <div class="nav-section-title">核心備考</div>
         <button class="nav-item active" data-view="dashboard">
-          <span class="nav-icon">📊</span>
-          <span class="nav-label">學習總覽</span>
+          <span class="nav-icon">🏠</span>
+          <span class="nav-label">今日學習</span>
         </button>
         <button class="nav-item" data-view="practice">
           <span class="nav-icon">🎯</span>
-          <span class="nav-label">專項刷題</span>
+          <span class="nav-label">開始刷題</span>
           <span class="nav-badge" id="navTotalQuestions">0</span>
         </button>
         <button class="nav-item" data-view="exam">
           <span class="nav-icon">📝</span>
-          <span class="nav-label">全真模擬考</span>
-        </button>
-        <button class="nav-item" data-view="playground">
-          <span class="nav-icon">🐢</span>
-          <span class="nav-label">Python &amp; Turtle 實驗室</span>
+          <span class="nav-label">真題模擬考</span>
         </button>
         <button class="nav-item" data-view="wrongbook">
           <span class="nav-icon">📌</span>
-          <span class="nav-label">錯題本與收藏</span>
+          <span class="nav-label">錯題與收藏</span>
           <span class="nav-badge badge-warn" id="navWrongCount">0</span>
+        </button>
+
+        <div class="nav-section-title" style="margin-top:12px;">輔助工具</div>
+        <button class="nav-item" data-view="playground">
+          <span class="nav-icon">🐢</span>
+          <span class="nav-label">Python &amp; Turtle 實驗室</span>
         </button>
         <button class="nav-item" data-view="syllabus">
           <span class="nav-icon">📚</span>
@@ -122,6 +125,27 @@
       </main>
     </div>
   </div>
+
+  <!-- Mobile / Tablet Bottom Navigation Bar -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="行動端快捷導覽">
+    <button class="bottom-nav-item active" data-view="dashboard">
+      <span class="bottom-nav-icon">🏠</span>
+      <span class="bottom-nav-label">今日學習</span>
+    </button>
+    <button class="bottom-nav-item" data-view="practice">
+      <span class="bottom-nav-icon">🎯</span>
+      <span class="bottom-nav-label">開始刷題</span>
+    </button>
+    <button class="bottom-nav-item" data-view="exam">
+      <span class="bottom-nav-icon">📝</span>
+      <span class="bottom-nav-label">真題模考</span>
+    </button>
+    <button class="bottom-nav-item" data-view="wrongbook">
+      <span class="bottom-nav-icon">📌</span>
+      <span class="bottom-nav-label">錯題本</span>
+      <span class="bottom-nav-dot hidden" id="mobileWrongDot">0</span>
+    </button>
+  </nav>
 
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
