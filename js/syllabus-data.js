@@ -1,6 +1,6 @@
 window.CIE_SYLLABUS_DATA = {
   overview: {
-    title: "中國電子學會 · 全國青少年軟件編程等級考試（Python 1-2級）",
+    title: "Python 等級考試（1-2級）考試結構與考綱",
     examTime: "60 分鐘",
     totalScore: "100 分（60 分及格）",
     structure: [

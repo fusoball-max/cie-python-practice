@@ -334,12 +334,12 @@
   };
 
   const VIEW_META = {
-    dashboard: { title: "學習總覽", sub: "中國電子學會青少年軟件編程指導教師 · Python 1-2級備考儀表板" },
-    practice: { title: "專項刷題", sub: "按級別、題型與考綱知識點精準訓練，附指導教師教學提示" },
-    exam: { title: "全真模擬考", sub: "依中國電子學會官方分值與 60 分鐘限時組卷，交卷即出診斷報告" },
+    dashboard: { title: "學習總覽", sub: "Python 等級考試（1-2級）備考儀表板" },
+    practice: { title: "專項刷題", sub: "按級別、題型與考綱知識點精準訓練，附教學提示與解析" },
+    exam: { title: "全真模擬考", sub: "依 Python 等級考試標準分值與 60 分鐘限時組卷，交卷即出診斷報告" },
     playground: { title: "Python & Turtle 實驗室", sub: "免安裝瀏覽器即時執行 Python 3 程式碼與海龜繪圖，備課演示利器" },
     wrongbook: { title: "錯題本與收藏", sub: "集中攻克高頻錯題、管理收藏題目與個人備考筆記" },
-    syllabus: { title: "考綱速查手冊", sub: "CIE Python 1-2 級官方考點對照、Turtle 指令表與資料型別比較" },
+    syllabus: { title: "考綱速查手冊", sub: "Python 等級考試（1-2級）考點對照、Turtle 指令表與資料型別比較" },
     manage: { title: "題庫與備份", sub: "匯出/還原學習進度、新增個人題目或批次匯入 JSON 題庫" }
   };
 
@@ -471,7 +471,7 @@
       '<div class="three-col" style="margin-bottom:22px;">' +
         '<button class="action-card" id="quickStartL1Exam">' +
           '<div class="action-card-title"><span>🟢 Python 1級全真模擬</span><span class="tag tag-l1">60分鐘</span></div>' +
-          '<div class="action-card-desc">25單選 + 10判斷 + 2實操（含 Turtle），100% 貼合電子學會考卷結構</div>' +
+          '<div class="action-card-desc">25單選 + 10判斷 + 2實操（含 Turtle），100% 貼合 Python 等級考試一級考卷結構</div>' +
         '</button>' +
         '<button class="action-card" id="quickStartL2Exam">' +
           '<div class="action-card-title"><span>🟣 Python 2級全真模擬</span><span class="tag tag-l2">60分鐘</span></div>' +
@@ -1199,7 +1199,7 @@
   const EXAM_PRESETS = {
     level1: {
       title: "Python 1級全真模擬考（標準卷）",
-      desc: "嚴格模擬中國電子學會 Python 1級考卷：25 單選（50分）+ 10 判斷（20分）+ 2 編程/Turtle（30分），限時 60 分鐘。",
+      desc: "嚴格模擬 Python 等級考試 1級考卷：25 單選（50分）+ 10 判斷（20分）+ 2 編程/Turtle（30分），限時 60 分鐘。",
       levelTag: "Python 1級",
       tagCls: "tag-l1",
       durationSec: 60 * 60,
@@ -1213,7 +1213,7 @@
     },
     level2: {
       title: "Python 2級全真模擬考（標準卷）",
-      desc: "嚴格模擬中國電子學會 Python 2級考卷：25 單選（50分）+ 10 判斷（20分）+ 2 編程實操（30分），限時 60 分鐘。",
+      desc: "嚴格模擬 Python 等級考試 2級考卷：25 單選（50分）+ 10 判斷（20分）+ 2 編程實操（30分），限時 60 分鐘。",
       levelTag: "Python 2級",
       tagCls: "tag-l2",
       durationSec: 60 * 60,
@@ -1226,7 +1226,7 @@
       levelFilter: 2
     },
     mixed: {
-      title: "指導教師 1-2 級綜合模擬卷",
+      title: "Python 1-2 級綜合模擬卷",
       desc: "一、二級考點全面混合抽題：25 單選 + 10 判斷 + 2 編程實操（1題一級 + 1題二級），總分 100 分，限時 60 分鐘。",
       levelTag: "1-2級綜合",
       tagCls: "tag-teacher",
@@ -2216,7 +2216,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "cie-python-prep-backup-" + todayStr() + ".json";
+      a.download = "python-exam-prep-backup-" + todayStr() + ".json";
       a.click();
       URL.revokeObjectURL(url);
       showToast("備份檔已匯出下載！");
