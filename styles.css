@@ -1324,41 +1324,229 @@ code, pre, .code-editor {
   display: none;
 }
 
-@media (max-width: 1024px) {
+.desktop-only {
+  display: inline;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(2px);
+  z-index: 35;
+}
+
+.exam-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.sample-io-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.form-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.filter-select-paper {
+  max-width: 220px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.turtle-stage canvas {
+  max-width: 100%;
+  height: auto !important;
+}
+
+body, .main-wrapper {
+  overflow-x: hidden;
+}
+
+/* Tablet Landscape & Small Desktop (<= 1100px) */
+@media (max-width: 1100px) {
+  .paper-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .two-col, .practice-layout, .runner-grid {
     grid-template-columns: 1fr;
   }
-  .three-col, .paper-grid {
-    grid-template-columns: 1fr;
+  .three-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .palette-card {
     position: static;
   }
 }
 
-@media (max-width: 780px) {
+/* Tablet Portrait & Mobile Drawer (<= 900px) */
+@media (max-width: 900px) {
   .mobile-only {
     display: inline-flex;
   }
+  .desktop-only {
+    display: none;
+  }
   .sidebar {
+    width: min(280px, 82vw);
     transform: translateX(-100%);
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.35);
   }
   .sidebar.open {
     transform: translateX(0);
   }
   .main-wrapper {
     margin-left: 0;
+    width: 100%;
   }
   .topbar {
     padding: 12px 16px;
   }
+  .page-title {
+    font-size: 18px;
+  }
+  .page-subtitle {
+    font-size: 12px;
+  }
   .content-area {
-    padding: 16px;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
   }
   .topbar-right {
     display: none;
+  }
+  .three-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Mobile Phones (<= 640px) */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 10px 14px;
+  }
+  .page-subtitle {
+    display: none;
+  }
+  .content-area {
+    padding: 12px 12px calc(28px + env(safe-area-inset-bottom));
+  }
+  .card {
+    padding: 15px 14px;
+    border-radius: 13px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .stat-card {
+    padding: 13px 14px;
+  }
+  .stat-value {
+    font-size: 22px;
+  }
+  .exam-preset-grid,
+  .paper-grid,
+  .sample-io-grid,
+  .form-two-col {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .filter-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px;
+  }
+  .filter-group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .filter-select,
+  .filter-select-paper,
+  .text-input,
+  .note-textarea,
+  .stdin-input {
+    width: 100%;
+    max-width: none;
+    font-size: 16px; /* Prevent iOS Safari focus auto-zoom */
+    min-height: 40px;
+  }
+  .code-editor {
+    font-size: 14px;
+    min-height: 190px;
+  }
+  #shufflePracticeBtn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .filter-bar > span {
+    grid-column: 1 / -1;
+    margin-left: 0 !important;
+    text-align: right;
+  }
+  .question-stem {
+    font-size: 15px;
+  }
+  .code-block {
+    font-size: 12.5px;
+    padding: 11px 12px;
+  }
+  .option-btn {
+    padding: 12px 12px;
+    min-height: 48px;
+    font-size: 14.5px;
+  }
+  .palette-grid {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .palette-item {
+    height: 38px;
+    font-size: 13px;
+  }
+  .exam-bar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .exam-timer {
+    font-size: 18px;
+  }
+  .tabs-bar {
+    gap: 6px;
+  }
+  .tab-btn {
+    padding: 7px 11px;
+    font-size: 12.5px;
+  }
+  .btn {
+    min-height: 38px;
+  }
+  .auth-card {
+    padding: 22px 18px;
+  }
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .toast {
+    text-align: center;
   }
 }

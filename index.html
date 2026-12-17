@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Python 等級考試（1-2級）題庫練習平臺</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -30,12 +30,11 @@
         <div id="authMessage" class="auth-message hidden"></div>
         <button class="btn btn-primary" id="authSubmitBtn" type="submit" style="padding:11px;font-size:15px;">登入並載入雲端題庫</button>
       </form>
-
-      <div class="auth-footnote">
-        🔒 本平臺已關閉公開註冊，僅限授權帳號登入；全部 1,632 道考綱與歷年真題皆受 Supabase Auth + RLS 保護。
-      </div>
     </div>
   </div>
+
+  <!-- Mobile / Tablet Sidebar Backdrop -->
+  <div class="sidebar-backdrop hidden" id="sidebarBackdrop"></div>
 
   <div class="app-shell">
     <!-- Sidebar Navigation -->

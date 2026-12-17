@@ -376,6 +376,8 @@
     document.getElementById("pageTitle").textContent = meta.title;
     document.getElementById("pageSubtitle").textContent = meta.sub;
     document.getElementById("sidebar").classList.remove("open");
+    const sbBackdrop = document.getElementById("sidebarBackdrop");
+    if (sbBackdrop) sbBackdrop.classList.add("hidden");
     renderCurrentView();
   }
 
@@ -610,7 +612,7 @@
           '<option value="1"' + (practiceState.level === "1" ? " selected" : "") + '>Python 1級</option>' +
           '<option value="2"' + (practiceState.level === "2" ? " selected" : "") + '>Python 2級</option>' +
         '</select></div>' +
-        '<div class="filter-group"><label>考卷</label><select class="filter-select" id="fPaper" style="max-width:210px;">' + paperOptions + '</select></div>' +
+        '<div class="filter-group"><label>考卷</label><select class="filter-select filter-select-paper" id="fPaper">' + paperOptions + '</select></div>' +
         '<div class="filter-group"><label>題型</label><select class="filter-select" id="fType">' +
           '<option value="all"' + (practiceState.type === "all" ? " selected" : "") + '>全部題型</option>' +
           '<option value="single"' + (practiceState.type === "single" ? " selected" : "") + '>單選題</option>' +
@@ -726,7 +728,7 @@
 
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">' +
             '<button class="btn btn-outline" id="prevQBtn"' + (practiceState.index === 0 ? " disabled" : "") + '>← 上一題</button>' +
-            '<span style="font-size:12px;color:var(--text-muted)">快捷鍵：A-D 作答 · ← → 切題</span>' +
+            '<span class="desktop-only" style="font-size:12px;color:var(--text-muted)">快捷鍵：A-D 作答 · ← → 切題</span>' +
             '<button class="btn btn-primary" id="nextQBtn"' + (practiceState.index === practiceState.list.length - 1 ? " disabled" : "") + '>下一題 →</button>' +
           '</div>' +
         '</div>' +
@@ -807,7 +809,7 @@
             (q.inputDesc ? '<div><strong>輸入說明：</strong>' + escapeHtml(q.inputDesc) + '</div>' : '') +
             (q.outputDesc ? '<div><strong>輸出說明：</strong>' + escapeHtml(q.outputDesc) + '</div>' : '') +
             (q.sampleInput || q.sampleOutput
-              ? '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">' +
+              ? '<div class="sample-io-grid">' +
                   '<div><div style="font-size:12px;color:var(--text-muted)">範例輸入</div><pre style="background:#fff;border:1px solid var(--border);padding:6px 8px;border-radius:6px;font-size:12.5px;margin-top:3px;">' + escapeHtml(q.sampleInput || "(無)") + '</pre></div>' +
                   '<div><div style="font-size:12px;color:var(--text-muted)">範例輸出</div><pre style="background:#fff;border:1px solid var(--border);padding:6px 8px;border-radius:6px;font-size:12.5px;margin-top:3px;">' + escapeHtml(q.sampleOutput || "") + '</pre></div>' +
                 '</div>'
@@ -1593,7 +1595,7 @@
         '</div>';
 
       area.innerHTML =
-        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:22px;">' + cardsHtml + '</div>' +
+        '<div class="exam-preset-grid">' + cardsHtml + '</div>' +
         realPapersHtml +
         '<div class="card">' +
           '<div class="card-header"><div class="card-title">📊 歷史模擬考成績單</div></div>' +
@@ -2068,10 +2070,10 @@
     if (syllabusTab === "overview") {
       body =
         '<div class="card" style="margin-bottom:18px;">' +
-          '<div class="card-header"><div class="card-title">📋 ' + escapeHtml(S.overview.title) + '</div><span class="tag tag-type">' + S.overview.examTime + ' · ' + S.overview.totalScore + '</span></div>' +
-          '<table class="ref-table"><thead><tr><th>題型</th><th>常規題量</th><th>分值佔比</th><th>核心考查方向</th></tr></thead><tbody>' +
+          '<div class="card-header" style="flex-wrap:wrap;"><div class="card-title">📋 ' + escapeHtml(S.overview.title) + '</div><span class="tag tag-type">' + S.overview.examTime + ' · ' + S.overview.totalScore + '</span></div>' +
+          '<div class="table-scroll"><table class="ref-table"><thead><tr><th>題型</th><th>常規題量</th><th>分值佔比</th><th>核心考查方向</th></tr></thead><tbody>' +
             S.overview.structure.map((r) => '<tr><td><strong>' + r.part + '</strong></td><td>' + r.count + '</td><td>' + r.score + '</td><td>' + r.focus + '</td></tr>').join("") +
-          '</tbody></table>' +
+          '</tbody></table></div>' +
         '</div>' +
         '<div class="card">' +
           '<div class="card-header"><div class="card-title">🟢 Python 1級核心考綱詳解</div></div>' +
@@ -2113,9 +2115,9 @@
       body =
         '<div class="card">' +
           '<div class="card-header"><div class="card-title">🐢 Turtle 海龜繪圖高頻指令速查表</div></div>' +
-          '<table class="ref-table"><thead><tr><th>指令與縮寫</th><th>功能說明</th></tr></thead><tbody>' +
+          '<div class="table-scroll"><table class="ref-table"><thead><tr><th>指令與縮寫</th><th>功能說明</th></tr></thead><tbody>' +
             S.turtleCheatSheet.map((r) => '<tr><td><code class="code-inline">' + escapeHtml(r.cmd) + '</code></td><td>' + escapeHtml(r.desc) + '</td></tr>').join("") +
-          '</tbody></table>' +
+          '</tbody></table></div>' +
         '</div>';
     } else if (syllabusTab === "types") {
       body =
@@ -2188,7 +2190,7 @@
         '<div class="card">' +
           '<div class="card-header"><div class="card-title">➕ 快速新增單道自訂題目</div></div>' +
           '<form id="addCustomQForm" style="display:flex;flex-direction:column;gap:12px;font-size:13.5px;">' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+            '<div class="form-two-col">' +
               '<div><label style="display:block;font-weight:600;margin-bottom:4px;">級別</label><select class="filter-select" id="cqLevel" style="width:100%"><option value="1">Python 1級</option><option value="2">Python 2級</option></select></div>' +
               '<div><label style="display:block;font-weight:600;margin-bottom:4px;">題型</label><select class="filter-select" id="cqType" style="width:100%"><option value="single">單選題</option><option value="truefalse">判斷題</option></select></div>' +
             '</div>' +
@@ -2197,7 +2199,7 @@
             '<div><label style="display:block;font-weight:600;margin-bottom:4px;">程式碼片段（選填）</label><textarea class="note-textarea" id="cqCode" style="font-family:Consolas,monospace;" placeholder="若有程式碼可貼於此處..."></textarea></div>' +
             '<div id="cqOptionsWrap">' +
               '<label style="display:block;font-weight:600;margin-bottom:4px;">四個選項（單選題）</label>' +
-              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">' +
+              '<div class="form-two-col">' +
                 '<input class="text-input" id="cqOpt0" placeholder="選項 A" />' +
                 '<input class="text-input" id="cqOpt1" placeholder="選項 B" />' +
                 '<input class="text-input" id="cqOpt2" placeholder="選項 C" />' +
@@ -2494,12 +2496,15 @@
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.addEventListener("click", () => navigate(btn.dataset.view));
     });
-    document.getElementById("openSidebarBtn").addEventListener("click", () => {
-      document.getElementById("sidebar").classList.add("open");
-    });
-    document.getElementById("closeSidebarBtn").addEventListener("click", () => {
-      document.getElementById("sidebar").classList.remove("open");
-    });
+    const sidebarEl = document.getElementById("sidebar");
+    const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+    function setSidebarOpen(isOpen) {
+      sidebarEl.classList.toggle("open", isOpen);
+      if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden", !isOpen);
+    }
+    document.getElementById("openSidebarBtn").addEventListener("click", () => setSidebarOpen(true));
+    document.getElementById("closeSidebarBtn").addEventListener("click", () => setSidebarOpen(false));
+    if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
     document.getElementById("modalCloseBtn").addEventListener("click", closeModal);
     document.getElementById("modalBackdrop").addEventListener("click", (e) => {
       if (e.target.id === "modalBackdrop") closeModal();
