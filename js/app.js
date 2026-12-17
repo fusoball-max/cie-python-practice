@@ -185,13 +185,13 @@
   function extractExecutableSolution(solText) {
     if (!solText) return "";
     let s = String(solText).trim();
-    // If multiple reference solutions ("参考程序1" ... "参考程序2"), take only the first one
-    const idx2 = s.search(/参考程序\s*[2二][:：]/);
+    // If multiple reference solutions ("参考程序1"/"參考程序1" ... "2"), take only the first one
+    const idx2 = s.search(/[参參]考程[序式]\s*[2二][:：]/);
     if (idx2 > 0) s = s.slice(0, idx2).trim();
-    // Strip leading "参考程序：" or "参考程序1：" header line
-    s = s.replace(/^参考程序\s*[1一]?\s*[:：]\s*\n?/, "");
+    // Strip leading "参考程序：" / "參考程序1：" header line
+    s = s.replace(/^[参參]考程[序式]\s*[1一]?\s*[:：]\s*\n?/, "");
     // Strip trailing explanation/rubric if mixed in
-    const idxRubric = s.search(/\n\s*(评分标准|评分细则|试题解析)[:：]/);
+    const idxRubric = s.search(/\n\s*([评評]分[标標][准準]|[评評]分[细細][则則]|[试試][题題]解析)[:：]/);
     if (idxRubric > 0) s = s.slice(0, idxRubric).trim();
     return s.trim();
   }
@@ -246,6 +246,20 @@
       footer.appendChild(btn);
     });
     document.getElementById("modalBackdrop").classList.remove("hidden");
+  }
+
+  function scrollToQuestionTop() {
+    requestAnimationFrame(() => {
+      const card = document.getElementById("activeQuestionCard");
+      if (card) {
+        const topbar = document.querySelector(".topbar");
+        const offset = (topbar ? topbar.offsetHeight : 60) + 12;
+        const y = card.getBoundingClientRect().top + window.scrollY - offset;
+        window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
   }
 
   function closeModal() {
@@ -883,7 +897,7 @@
       filterHtml +
       roundSummaryHtml +
       '<div class="practice-layout">' +
-        '<div class="card">' +
+        '<div class="card" id="activeQuestionCard">' +
           '<div class="question-meta">' +
             '<div class="question-tags">' +
               '<span style="font-weight:800;color:var(--primary)">第 ' + (practiceState.index + 1) + ' / ' + practiceState.list.length + ' 題</span>' +
@@ -1257,12 +1271,14 @@
       if (practiceState.index > 0) {
         practiceState.index--;
         renderPractice(area);
+        scrollToQuestionTop();
       }
     });
     document.getElementById("nextQBtn").addEventListener("click", () => {
       if (practiceState.index < practiceState.list.length - 1) {
         practiceState.index++;
         renderPractice(area);
+        scrollToQuestionTop();
       }
     });
 
@@ -1271,6 +1287,7 @@
       btn.addEventListener("click", () => {
         practiceState.index = Number(btn.dataset.pidx);
         renderPractice(area);
+        scrollToQuestionTop();
       });
     });
     const palPrev = document.getElementById("palPrevPage");
@@ -2011,7 +2028,7 @@
       '</div>' +
 
       '<div class="practice-layout">' +
-        '<div class="card">' +
+        '<div class="card" id="activeQuestionCard">' +
           '<div class="question-meta">' +
             '<div class="question-tags">' +
               '<span style="font-weight:800;color:var(--primary)">第 ' + (examSession.index + 1) + ' 題</span>' +
@@ -2060,18 +2077,21 @@
       if (examSession.index > 0) {
         examSession.index--;
         renderExam(area);
+        scrollToQuestionTop();
       }
     });
     document.getElementById("examNextBtn").addEventListener("click", () => {
       if (examSession.index < examSession.questions.length - 1) {
         examSession.index++;
         renderExam(area);
+        scrollToQuestionTop();
       }
     });
     area.querySelectorAll("[data-eidx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         examSession.index = Number(btn.dataset.eidx);
         renderExam(area);
+        scrollToQuestionTop();
       });
     });
     document.getElementById("quitExamBtn").addEventListener("click", () => {
@@ -2623,9 +2643,11 @@
     if (e.key === "ArrowLeft" && practiceState.index > 0) {
       practiceState.index--;
       renderPractice(area);
+      scrollToQuestionTop();
     } else if (e.key === "ArrowRight" && practiceState.index < practiceState.list.length - 1) {
       practiceState.index++;
       renderPractice(area);
+      scrollToQuestionTop();
     } else if (q.type !== "coding" && !(practiceState.sessionAnswers[q.id] && practiceState.sessionAnswers[q.id].submitted)) {
       const keyMap = { a: 0, b: 1, c: 2, d: 3, "1": 0, "2": 1, "3": 2, "4": 3 };
       const idx = keyMap[e.key.toLowerCase()];
