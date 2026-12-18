@@ -7,6 +7,8 @@
     return {
       targetLevel: "1", // "1" | "2" | "all"
       autoNextOnCorrect: false,
+      ebookTheme: "light", // light | sepia | dark
+      ebookProgress: {}, // bookId -> { page, totalPages, updatedAt }
       records: {},
       wrongBook: {},
       favorites: [],
@@ -382,6 +384,15 @@
   let wrongbookLevel = "all";
   let syllabusTab = "overview"; // overview | level2 | turtle | types
 
+  const ebookState = {
+    category: "all", // all | level1 | level2 | mindmaps | books
+    query: "",
+    activeBook: null,
+    page: 1,
+    totalPages: 0,
+    zoom: 1.0
+  };
+
   const PLAYGROUND_PRESETS = [
     {
       name: "🐢 Turtle 彩色螺旋線",
@@ -432,6 +443,7 @@
     dashboard: { title: "今日學習", sub: "按部就班完成每日小目標，輕鬆拿下 Python 等級考試（1-2級）" },
     practice: { title: "開始刷題", sub: "小目標分組練習，每題均附即時解析與考點說明" },
     exam: { title: "真題模擬考", sub: "41 套歷年真題整卷考場 + 60 分鐘標準組卷，交卷即出診斷報告" },
+    ebooks: { title: "線上電子書", sub: "37 冊 Python 1-2級教學課件、知識點思維導圖與入門教材，自動記住閱讀進度" },
     playground: { title: "Python & Turtle 實驗室", sub: "免安裝瀏覽器即時執行 Python 3 程式碼與海龜繪圖" },
     wrongbook: { title: "錯題與收藏", sub: "集中攻克高頻錯題、管理收藏題目與個人備考筆記" },
     syllabus: { title: "考綱速查手冊", sub: "Python 等級考試（1-2級）考點對照、Turtle 指令表與資料型別比較" },
@@ -671,6 +683,8 @@
     // Preserve local UI prefs
     if (localSt.targetLevel) merged.targetLevel = localSt.targetLevel;
     if (typeof localSt.autoNextOnCorrect === "boolean") merged.autoNextOnCorrect = localSt.autoNextOnCorrect;
+    if (localSt.ebookTheme) merged.ebookTheme = localSt.ebookTheme;
+    merged.ebookProgress = Object.assign({}, remoteSt.ebookProgress || {}, localSt.ebookProgress || {});
 
     // Merge records by newest updatedAt so answers made right before refresh are never lost
     const rec = Object.assign({}, remoteSt.records || {});
@@ -703,6 +717,10 @@
 
   function doNavigate(view) {
     clearAutoNext();
+    if (currentView === "ebooks" && view !== "ebooks" && window.EbookReader) {
+      window.EbookReader.destroy();
+      ebookState.activeBook = null;
+    }
     currentView = view;
     document.querySelectorAll(".nav-item, .bottom-nav-item").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === view);
@@ -722,6 +740,7 @@
     if (currentView === "dashboard") renderDashboard(area);
     else if (currentView === "practice") renderPractice(area);
     else if (currentView === "exam") renderExam(area);
+    else if (currentView === "ebooks") renderEbooks(area);
     else if (currentView === "playground") renderPlayground(area);
     else if (currentView === "wrongbook") renderWrongbook(area);
     else if (currentView === "syllabus") renderSyllabus(area);
@@ -2418,7 +2437,309 @@
     });
   }
 
-  // ==================== View 4: Python & Turtle Playground ====================
+  // ==================== View 4: Online E-Books Library & Reader ====================
+  function renderEbooks(area) {
+    const catalog = window.CIE_EBOOKS_CATALOG || [];
+
+    // 1. Reader View
+    if (ebookState.activeBook) {
+      const book = ebookState.activeBook;
+      const theme = state.ebookTheme || "light";
+      const themeLabel = theme === "sepia" ? "🌿 護眼" : theme === "dark" ? "🌙 夜間" : "☀️ 日間";
+      const themeCls = theme === "sepia" ? " theme-sepia" : theme === "dark" ? " theme-dark" : "";
+
+      area.innerHTML =
+        '<div class="ebook-reader-shell">' +
+          '<div class="ebook-toolbar">' +
+            '<div class="ebook-toolbar-left">' +
+              '<button class="ebook-ctrl-btn" id="ebookBackBtn" type="button">← 書架</button>' +
+              '<span class="ebook-toolbar-title">' + escapeHtml(book.title) + '</span>' +
+            '</div>' +
+            '<div class="ebook-toolbar-controls">' +
+              '<button class="ebook-ctrl-btn" id="ebookPracticeTopicBtn" type="button" title="前往刷本章對應考點">🎯 刷本章題目</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookThemeBtn" type="button">' + themeLabel + '</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookZoomOutBtn" type="button" aria-label="縮小">−</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookZoomResetBtn" type="button">' + Math.round(ebookState.zoom * 100) + '%</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookZoomInBtn" type="button" aria-label="放大">＋</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="ebook-stage' + themeCls + '" id="ebookStage">' +
+            '<div id="ebookLoadingBox" style="width:min(540px,92%);">' +
+              '<div class="skeleton-box" style="height:440px;border-radius:10px;"></div>' +
+            '</div>' +
+            '<canvas id="ebookCanvas" class="hidden"></canvas>' +
+          '</div>' +
+
+          '<div class="ebook-pager-bar">' +
+            '<button class="btn btn-outline" id="ebookPrevPageBtn" type="button" disabled>← 上一頁</button>' +
+            '<div class="ebook-page-jump">' +
+              '<span>第</span>' +
+              '<input class="ebook-page-input" id="ebookPageInput" type="number" min="1" value="' + ebookState.page + '" />' +
+              '<span>/ <strong id="ebookTotalPages">--</strong> 頁</span>' +
+            '</div>' +
+            '<button class="btn btn-primary" id="ebookNextPageBtn" type="button" disabled>下一頁 →</button>' +
+          '</div>' +
+        '</div>';
+
+      const stageEl = document.getElementById("ebookStage");
+      const canvasEl = document.getElementById("ebookCanvas");
+      const loadingBox = document.getElementById("ebookLoadingBox");
+      const prevBtn = document.getElementById("ebookPrevPageBtn");
+      const nextBtn = document.getElementById("ebookNextPageBtn");
+      const pageInput = document.getElementById("ebookPageInput");
+      const totalEl = document.getElementById("ebookTotalPages");
+      const zoomResetBtn = document.getElementById("ebookZoomResetBtn");
+
+      async function drawCurrentPage(targetPage) {
+        if (!window.EbookReader) return;
+        const p = Math.min(Math.max(1, targetPage), Math.max(1, ebookState.totalPages));
+        try {
+          const info = await window.EbookReader.renderPage(p, canvasEl, stageEl, ebookState.zoom);
+          if (!info) return;
+          ebookState.page = info.page;
+          ebookState.totalPages = info.totalPages;
+          if (loadingBox) loadingBox.classList.add("hidden");
+          if (canvasEl) canvasEl.classList.remove("hidden");
+          if (pageInput) {
+            pageInput.max = String(info.totalPages);
+            pageInput.value = String(info.page);
+          }
+          if (totalEl) totalEl.textContent = String(info.totalPages);
+          if (prevBtn) prevBtn.disabled = info.page <= 1;
+          if (nextBtn) nextBtn.disabled = info.page >= info.totalPages;
+          if (zoomResetBtn) zoomResetBtn.textContent = Math.round(ebookState.zoom * 100) + "%";
+
+          if (!state.ebookProgress) state.ebookProgress = {};
+          state.ebookProgress[book.id] = {
+            page: info.page,
+            totalPages: info.totalPages,
+            updatedAt: Date.now()
+          };
+          saveState();
+        } catch (err) {
+          showToast("頁面渲染失敗，請重試");
+        }
+      }
+
+      function goEbookPrev() {
+        if (ebookState.page > 1) drawCurrentPage(ebookState.page - 1);
+      }
+      function goEbookNext() {
+        if (ebookState.page < ebookState.totalPages) drawCurrentPage(ebookState.page + 1);
+      }
+
+      document.getElementById("ebookBackBtn").addEventListener("click", async () => {
+        if (window.EbookReader) await window.EbookReader.destroy();
+        ebookState.activeBook = null;
+        renderEbooks(area);
+      });
+
+      document.getElementById("ebookPracticeTopicBtn").addEventListener("click", async () => {
+        if (window.EbookReader) await window.EbookReader.destroy();
+        ebookState.activeBook = null;
+        startChapterRound(book.level, book.topic, 15);
+        doNavigate("practice");
+      });
+
+      document.getElementById("ebookThemeBtn").addEventListener("click", () => {
+        const order = ["light", "sepia", "dark"];
+        const next = order[(order.indexOf(state.ebookTheme || "light") + 1) % order.length];
+        state.ebookTheme = next;
+        saveState();
+        stageEl.classList.remove("theme-sepia", "theme-dark");
+        if (next === "sepia") stageEl.classList.add("theme-sepia");
+        else if (next === "dark") stageEl.classList.add("theme-dark");
+        const lbl = next === "sepia" ? "🌿 護眼" : next === "dark" ? "🌙 夜間" : "☀️ 日間";
+        document.getElementById("ebookThemeBtn").textContent = lbl;
+      });
+
+      document.getElementById("ebookZoomOutBtn").addEventListener("click", () => {
+        ebookState.zoom = Math.max(0.6, Math.round((ebookState.zoom - 0.15) * 100) / 100);
+        drawCurrentPage(ebookState.page);
+      });
+      document.getElementById("ebookZoomInBtn").addEventListener("click", () => {
+        ebookState.zoom = Math.min(2.2, Math.round((ebookState.zoom + 0.15) * 100) / 100);
+        drawCurrentPage(ebookState.page);
+      });
+      zoomResetBtn.addEventListener("click", () => {
+        ebookState.zoom = 1.0;
+        drawCurrentPage(ebookState.page);
+      });
+
+      prevBtn.addEventListener("click", goEbookPrev);
+      nextBtn.addEventListener("click", goEbookNext);
+      pageInput.addEventListener("change", () => {
+        const target = parseInt(pageInput.value, 10);
+        if (!isNaN(target)) drawCurrentPage(target);
+      });
+
+      // Touch swipe flip when zoom <= 1.05
+      attachSwipeNavigation(
+        stageEl,
+        () => { if (ebookState.zoom <= 1.05) goEbookPrev(); },
+        () => { if (ebookState.zoom <= 1.05) goEbookNext(); }
+      );
+
+      // Load signed PDF URL and render saved page
+      (async () => {
+        try {
+          let pdfUrl = "";
+          if (window.CloudSync && window.CloudSync.isConfigured() && window.CloudSync.getUser()) {
+            pdfUrl = await window.CloudSync.getEbookSignedUrl(book.storagePath);
+          } else {
+            throw new Error("線上電子書需要登入雲端帳號後才能存取私有教材。");
+          }
+          const opened = await window.EbookReader.open(pdfUrl);
+          if (!ebookState.activeBook || ebookState.activeBook.id !== book.id) return;
+          ebookState.totalPages = opened.totalPages;
+          const saved = state.ebookProgress && state.ebookProgress[book.id];
+          const startPage = saved && saved.page ? Math.min(saved.page, opened.totalPages) : 1;
+          await drawCurrentPage(startPage);
+        } catch (err) {
+          if (loadingBox) {
+            loadingBox.innerHTML =
+              '<div class="card empty-state"><div class="empty-state-icon">📖</div><h3>無法載入電子書</h3><p style="margin:8px 0 14px;color:var(--danger);font-size:13.5px;">' +
+              escapeHtml(err && err.message ? err.message : String(err)) +
+              '</p><button class="btn btn-primary" id="ebookErrBackBtn">返回書架</button></div>';
+            const backErr = document.getElementById("ebookErrBackBtn");
+            if (backErr) {
+              backErr.addEventListener("click", () => {
+                ebookState.activeBook = null;
+                renderEbooks(area);
+              });
+            }
+          }
+        }
+      })();
+      return;
+    }
+
+    // 2. Bookshelf View
+    const cats = [
+      { key: "all", label: "全部 (" + catalog.length + ")" },
+      { key: "level1", label: "🟢 1級課件 (" + catalog.filter((b) => b.category === "level1").length + ")" },
+      { key: "level2", label: "🟣 2級課件 (" + catalog.filter((b) => b.category === "level2").length + ")" },
+      { key: "mindmaps", label: "🧠 思維導圖 (" + catalog.filter((b) => b.category === "mindmaps").length + ")" },
+      { key: "books", label: "📘 入門教材 (" + catalog.filter((b) => b.category === "books").length + ")" }
+    ];
+
+    // Find most recently read book for quick resume
+    const progMap = state.ebookProgress || {};
+    let recentBook = null;
+    let recentTs = 0;
+    catalog.forEach((b) => {
+      const p = progMap[b.id];
+      if (p && p.updatedAt && p.updatedAt > recentTs) {
+        recentTs = p.updatedAt;
+        recentBook = b;
+      }
+    });
+
+    const recentBannerHtml = recentBook
+      ? (function () {
+          const p = progMap[recentBook.id];
+          const pct = p.totalPages ? Math.round((p.page / p.totalPages) * 100) : 0;
+          return (
+            '<div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 100%);border-color:#bfdbfe;">' +
+              '<div>' +
+                '<div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:3px;">📖 繼續上次閱讀</div>' +
+                '<div style="font-weight:700;font-size:15px;">' + escapeHtml(recentBook.title) + '</div>' +
+                '<div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">上次讀到第 ' + p.page + ' / ' + p.totalPages + ' 頁（' + pct + '%）</div>' +
+              '</div>' +
+              '<button class="btn btn-primary" data-open-ebook="' + escapeHtml(recentBook.id) + '">繼續閱讀 →</button>' +
+            '</div>'
+          );
+        })()
+      : "";
+
+    const kw = (ebookState.query || "").trim().toLowerCase();
+    const filtered = catalog.filter((b) => {
+      if (ebookState.category !== "all" && b.category !== ebookState.category) return false;
+      if (kw && !b.title.toLowerCase().includes(kw) && !b.topic.toLowerCase().includes(kw)) return false;
+      return true;
+    });
+
+    const spineLabel = { level1: "1級", level2: "2級", mindmaps: "導圖", books: "教材" };
+
+    const gridHtml =
+      filtered.length === 0
+        ? '<div class="card empty-state"><div class="empty-state-icon">🔍</div><h3>找不到符合的電子書</h3></div>'
+        : '<div class="ebook-grid">' +
+          filtered
+            .map((b) => {
+              const p = progMap[b.id];
+              const pct = p && p.totalPages ? Math.round((p.page / p.totalPages) * 100) : 0;
+              return (
+                '<button class="ebook-card" data-open-ebook="' + escapeHtml(b.id) + '">' +
+                  '<div class="ebook-card-head">' +
+                    '<div class="ebook-spine" style="background:' + b.coverColor + ';"><span>' + (spineLabel[b.category] || "PDF") + '</span><span style="font-size:10px;opacity:0.85;">PDF</span></div>' +
+                    '<div style="flex:1;min-width:0;">' +
+                      '<div class="ebook-title">' + escapeHtml(b.title) + '</div>' +
+                      '<div class="ebook-sub">對應考點：' + escapeHtml(b.topic) + ' · ' + b.sizeMB + ' MB</div>' +
+                    '</div>' +
+                  '</div>' +
+                  '<div>' +
+                    '<div class="progress-track" style="height:6px;margin-bottom:6px;"><div class="progress-fill" style="width:' + pct + '%;background:' + b.coverColor + ';"></div></div>' +
+                    '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted);">' +
+                      '<span>' + (p ? "已讀至第 " + p.page + " / " + p.totalPages + " 頁" : "尚未閱讀") + '</span>' +
+                      '<span style="color:var(--primary);font-weight:600;">' + (p ? "繼續閱讀 →" : "開始閱讀 →") + '</span>' +
+                    '</div>' +
+                  '</div>' +
+                '</button>'
+              );
+            })
+            .join("") +
+          '</div>';
+
+    area.innerHTML =
+      recentBannerHtml +
+      '<div class="practice-quick-bar" style="margin-bottom:16px;">' +
+        '<div class="quick-chips">' +
+          cats
+            .map((c) => '<button class="quick-chip' + (ebookState.category === c.key ? " active" : "") + '" data-ecat="' + c.key + '">' + c.label + '</button>')
+            .join("") +
+        '</div>' +
+        '<input class="text-input" id="ebookSearchInput" type="search" placeholder="搜尋課件或考點..." value="' + escapeHtml(ebookState.query) + '" style="min-width:190px;" />' +
+      '</div>' +
+      gridHtml;
+
+    area.querySelectorAll("[data-ecat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ebookState.category = btn.dataset.ecat;
+        renderEbooks(area);
+      });
+    });
+
+    const searchInput = document.getElementById("ebookSearchInput");
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        ebookState.query = searchInput.value;
+        renderEbooks(area);
+        const ref = document.getElementById("ebookSearchInput");
+        if (ref) {
+          ref.focus();
+          ref.setSelectionRange(ref.value.length, ref.value.length);
+        }
+      });
+    }
+
+    area.querySelectorAll("[data-open-ebook]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = catalog.find((b) => b.id === btn.dataset.openEbook);
+        if (!found) return;
+        const saved = progMap[found.id];
+        ebookState.activeBook = found;
+        ebookState.page = saved && saved.page ? saved.page : 1;
+        ebookState.totalPages = saved && saved.totalPages ? saved.totalPages : 0;
+        ebookState.zoom = 1.0;
+        renderEbooks(area);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    });
+  }
+
+  // ==================== View 5: Python & Turtle Playground ====================
   function renderPlayground(area) {
     const presetButtons = PLAYGROUND_PRESETS.map(
       (p, i) => '<button class="btn btn-sm btn-outline" data-preset="' + i + '">' + escapeHtml(p.name) + "</button>"
@@ -2918,6 +3239,16 @@
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (currentView === "ebooks" && ebookState.activeBook) {
+      if (e.key === "ArrowLeft") {
+        const prevBtn = document.getElementById("ebookPrevPageBtn");
+        if (prevBtn && !prevBtn.disabled) prevBtn.click();
+      } else if (e.key === "ArrowRight") {
+        const nextBtn = document.getElementById("ebookNextPageBtn");
+        if (nextBtn && !nextBtn.disabled) nextBtn.click();
+      }
+      return;
+    }
     if (currentView !== "practice" || practiceState.list.length === 0) return;
 
     const q = practiceState.list[practiceState.index];

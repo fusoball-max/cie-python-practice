@@ -70,6 +70,11 @@
           <span class="nav-icon">📝</span>
           <span class="nav-label">真題模擬考</span>
         </button>
+        <button class="nav-item" data-view="ebooks">
+          <span class="nav-icon">📖</span>
+          <span class="nav-label">線上電子書</span>
+          <span class="nav-badge">37</span>
+        </button>
         <button class="nav-item" data-view="wrongbook">
           <span class="nav-icon">📌</span>
           <span class="nav-label">錯題與收藏</span>
@@ -144,6 +149,10 @@
       <span class="bottom-nav-icon">🎯</span>
       <span class="bottom-nav-label">開始刷題</span>
     </button>
+    <button class="bottom-nav-item" data-view="ebooks">
+      <span class="bottom-nav-icon">📖</span>
+      <span class="bottom-nav-label">電子書</span>
+    </button>
     <button class="bottom-nav-item" data-view="exam">
       <span class="bottom-nav-icon">📝</span>
       <span class="bottom-nav-label">真題模考</span>
@@ -172,6 +181,8 @@
 
   <!-- Core Scripts (local question banks are loaded automatically in offline mode, or fetched from Supabase after login in cloud mode) -->
   <script src="js/syllabus-data.js"></script>
+  <script src="js/ebooks-data.js"></script>
+  <script src="js/ebook-reader.js"></script>
   <script src="js/python-engine.js"></script>
   <script src="js/supabase-config.js"></script>
   <script src="js/supabase-client.js"></script>

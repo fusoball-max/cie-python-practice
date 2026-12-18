@@ -12,6 +12,7 @@
   let client = null;
   let currentUser = null;
   let signedUrlMap = {};
+  let ebookUrlCache = {};
   let syncTimer = null;
   let syncStatusCb = null;
 
@@ -178,6 +179,7 @@
     await client.auth.signOut();
     currentUser = null;
     signedUrlMap = {};
+    ebookUrlCache = {};
     notifySync("auth", "已登出");
   }
 
@@ -384,6 +386,24 @@
     }, 350);
   }
 
+  async function getEbookSignedUrl(storagePath) {
+    if (!client || !currentUser) {
+      throw new Error("請先登入雲端帳號以閱讀私有電子書");
+    }
+    const cached = ebookUrlCache[storagePath];
+    if (cached && Date.now() - cached.createdAt < 1000 * 60 * 180) {
+      return cached.url;
+    }
+    const { data, error } = await client.storage
+      .from("study-ebooks")
+      .createSignedUrl(storagePath, 60 * 60 * 4);
+    if (error || !data || !data.signedUrl) {
+      throw new Error((error && error.message) || "無法取得電子書連結，請確認已上傳該 PDF 至 study-ebooks 空間");
+    }
+    ebookUrlCache[storagePath] = { url: data.signedUrl, createdAt: Date.now() };
+    return data.signedUrl;
+  }
+
   function resolveImageSrc(relPath) {
     if (signedUrlMap[relPath]) return signedUrlMap[relPath];
     return relPath;
@@ -401,6 +421,7 @@
     fetchQuestionBank,
     loadProgress,
     scheduleSaveProgress,
+    getEbookSignedUrl,
     resolveImageSrc
   };
 })();

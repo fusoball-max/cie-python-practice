@@ -1,4 +1,4 @@
-const CACHE_NAME = "py-exam-shell-v3";
+const CACHE_NAME = "py-exam-shell-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const SHELL_ASSETS = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./js/syllabus-data.js",
+  "./js/ebooks-data.js",
+  "./js/ebook-reader.js",
   "./js/python-engine.js",
   "./js/supabase-config.js",
   "./js/supabase-client.js",
