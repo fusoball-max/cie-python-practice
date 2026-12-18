@@ -948,7 +948,56 @@ code, pre, .code-editor {
 .ebook-pager-bar {
   background: #fff;
   border-top: 1px solid var(--border);
-  padding: 12px 16px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ebook-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ebook-range {
+  flex: 1;
+  accent-color: var(--primary);
+  height: 6px;
+  cursor: pointer;
+}
+
+.ebook-pager-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ebook-page-jump {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ebook-page-input {
+  width: 52px;
+  padding: 4px 6px;
+  text-align: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.ebook-shelf-bar {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -956,21 +1005,34 @@ code, pre, .code-editor {
   flex-wrap: wrap;
 }
 
-.ebook-page-jump {
+.ebook-chips-scroll {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  color: var(--text-secondary);
+  gap: 7px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  max-width: 100%;
+  padding-bottom: 2px;
 }
 
-.ebook-page-input {
-  width: 58px;
-  padding: 5px 6px;
-  text-align: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 7px;
-  font-weight: 700;
+.ebook-chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.ebook-chips-scroll .quick-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ebook-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+body.ebook-reading-mobile {
+  overflow: hidden;
 }
 
 @media (max-width: 1100px) {
@@ -979,16 +1041,116 @@ code, pre, .code-editor {
   }
 }
 
+/* Full-screen immersive reader on tablets & phones (<= 900px) */
+@media (max-width: 900px) {
+  .ebook-reader-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 65;
+    border: none;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    background: #0f172a;
+  }
+
+  .ebook-toolbar {
+    padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    flex-wrap: nowrap;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .ebook-toolbar-left {
+    gap: 8px;
+  }
+
+  .ebook-toolbar-title {
+    font-size: 13.5px;
+  }
+
+  .ebook-toolbar-controls {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 5px;
+  }
+
+  .ebook-ctrl-btn {
+    padding: 6px 8px;
+    font-size: 12px;
+    min-height: 34px;
+  }
+
+  .ebook-ctrl-text {
+    display: none;
+  }
+
+  .ebook-zoom-desktop {
+    display: none;
+  }
+
+  .ebook-stage {
+    flex: 1;
+    min-height: 0;
+    padding: 6px 4px;
+    justify-content: flex-start;
+    align-items: center;
+  }
+
+  .ebook-stage canvas {
+    margin: auto 0;
+    border-radius: 4px;
+  }
+
+  .ebook-pager-bar {
+    flex-shrink: 0;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+    gap: 6px;
+    box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.08);
+  }
+
+  .ebook-pager-controls .btn {
+    padding: 7px 12px;
+    font-size: 13px;
+    min-height: 36px;
+  }
+
+  .ebook-page-input {
+    width: 46px;
+    min-height: 34px !important;
+    font-size: 15px !important;
+    padding: 2px 4px;
+  }
+}
+
 @media (max-width: 640px) {
   .ebook-grid {
     grid-template-columns: 1fr;
+    gap: 10px;
   }
-  .ebook-stage {
-    min-height: 380px;
-    padding: 10px 6px;
+  .ebook-card {
+    padding: 12px 13px;
+    gap: 9px;
   }
-  .ebook-toolbar {
-    padding: 10px 12px;
+  .ebook-spine {
+    width: 38px;
+    height: 48px;
+    font-size: 11px;
+  }
+  .ebook-title {
+    font-size: 14px;
+  }
+  .ebook-shelf-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+  }
+  .ebook-shelf-bar .text-input {
+    width: 100%;
+    min-width: 0 !important;
   }
 }
 

@@ -118,7 +118,9 @@
 
     const page = await pdfDoc.getPage(clamped);
     const unscaledViewport = page.getViewport({ scale: 1.0 });
-    const availWidth = Math.max(280, (stageEl ? stageEl.clientWidth - 24 : 720));
+    const isNarrow = window.innerWidth <= 640;
+    const pad = isNarrow ? 8 : 24;
+    const availWidth = Math.max(260, (stageEl ? stageEl.clientWidth - pad : 720));
     const fitScale = Math.min(2.2, availWidth / unscaledViewport.width);
     const displayScale = Math.max(0.45, Math.min(3.0, fitScale * zoomMultiplier));
 

@@ -715,10 +715,23 @@
     return merged;
   }
 
+  let ebookResizeHandler = null;
+
+  function cleanupEbookReader() {
+    document.body.classList.remove("ebook-reading-mobile");
+    if (ebookResizeHandler) {
+      window.removeEventListener("resize", ebookResizeHandler);
+      ebookResizeHandler = null;
+    }
+    if (window.EbookReader) {
+      window.EbookReader.destroy();
+    }
+  }
+
   function doNavigate(view) {
     clearAutoNext();
-    if (currentView === "ebooks" && view !== "ebooks" && window.EbookReader) {
-      window.EbookReader.destroy();
+    if (currentView === "ebooks" && view !== "ebooks") {
+      cleanupEbookReader();
       ebookState.activeBook = null;
     }
     currentView = view;
@@ -2445,22 +2458,26 @@
     if (ebookState.activeBook) {
       const book = ebookState.activeBook;
       const theme = state.ebookTheme || "light";
-      const themeLabel = theme === "sepia" ? "🌿 護眼" : theme === "dark" ? "🌙 夜間" : "☀️ 日間";
+      const themeIcon = theme === "sepia" ? "🌿" : theme === "dark" ? "🌙" : "☀️";
+      const themeWord = theme === "sepia" ? "護眼" : theme === "dark" ? "夜間" : "日間";
       const themeCls = theme === "sepia" ? " theme-sepia" : theme === "dark" ? " theme-dark" : "";
+      document.body.classList.add("ebook-reading-mobile");
 
       area.innerHTML =
         '<div class="ebook-reader-shell">' +
           '<div class="ebook-toolbar">' +
             '<div class="ebook-toolbar-left">' +
-              '<button class="ebook-ctrl-btn" id="ebookBackBtn" type="button">← 書架</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookBackBtn" type="button" aria-label="返回書架">←<span class="ebook-ctrl-text"> 書架</span></button>' +
               '<span class="ebook-toolbar-title">' + escapeHtml(book.title) + '</span>' +
             '</div>' +
             '<div class="ebook-toolbar-controls">' +
-              '<button class="ebook-ctrl-btn" id="ebookPracticeTopicBtn" type="button" title="前往刷本章對應考點">🎯 刷本章題目</button>' +
-              '<button class="ebook-ctrl-btn" id="ebookThemeBtn" type="button">' + themeLabel + '</button>' +
-              '<button class="ebook-ctrl-btn" id="ebookZoomOutBtn" type="button" aria-label="縮小">−</button>' +
-              '<button class="ebook-ctrl-btn" id="ebookZoomResetBtn" type="button">' + Math.round(ebookState.zoom * 100) + '%</button>' +
-              '<button class="ebook-ctrl-btn" id="ebookZoomInBtn" type="button" aria-label="放大">＋</button>' +
+              '<button class="ebook-ctrl-btn" id="ebookPracticeTopicBtn" type="button" title="刷本章題目">🎯<span class="ebook-ctrl-text"> 刷本章題目</span></button>' +
+              '<button class="ebook-ctrl-btn" id="ebookThemeBtn" type="button" title="切換護眼/夜間模式">' + themeIcon + '<span class="ebook-ctrl-text"> ' + themeWord + '</span></button>' +
+              '<span class="ebook-zoom-group">' +
+                '<button class="ebook-ctrl-btn" id="ebookZoomOutBtn" type="button" aria-label="縮小">−</button>' +
+                '<button class="ebook-ctrl-btn ebook-zoom-desktop" id="ebookZoomResetBtn" type="button">' + Math.round(ebookState.zoom * 100) + '%</button>' +
+                '<button class="ebook-ctrl-btn" id="ebookZoomInBtn" type="button" aria-label="放大">＋</button>' +
+              '</span>' +
             '</div>' +
           '</div>' +
 
@@ -2472,13 +2489,17 @@
           '</div>' +
 
           '<div class="ebook-pager-bar">' +
-            '<button class="btn btn-outline" id="ebookPrevPageBtn" type="button" disabled>← 上一頁</button>' +
-            '<div class="ebook-page-jump">' +
-              '<span>第</span>' +
-              '<input class="ebook-page-input" id="ebookPageInput" type="number" min="1" value="' + ebookState.page + '" />' +
-              '<span>/ <strong id="ebookTotalPages">--</strong> 頁</span>' +
+            '<div class="ebook-slider-row">' +
+              '<input class="ebook-range" id="ebookRangeSlider" type="range" min="1" max="' + Math.max(1, ebookState.totalPages) + '" value="' + ebookState.page + '" aria-label="翻頁進度條" />' +
             '</div>' +
-            '<button class="btn btn-primary" id="ebookNextPageBtn" type="button" disabled>下一頁 →</button>' +
+            '<div class="ebook-pager-controls">' +
+              '<button class="btn btn-outline" id="ebookPrevPageBtn" type="button" disabled>← 上頁</button>' +
+              '<div class="ebook-page-jump">' +
+                '<input class="ebook-page-input" id="ebookPageInput" type="number" min="1" value="' + ebookState.page + '" aria-label="頁碼" />' +
+                '<span>/ <strong id="ebookTotalPages">--</strong> 頁</span>' +
+              '</div>' +
+              '<button class="btn btn-primary" id="ebookNextPageBtn" type="button" disabled>下頁 →</button>' +
+            '</div>' +
           '</div>' +
         '</div>';
 
@@ -2488,6 +2509,7 @@
       const prevBtn = document.getElementById("ebookPrevPageBtn");
       const nextBtn = document.getElementById("ebookNextPageBtn");
       const pageInput = document.getElementById("ebookPageInput");
+      const rangeSlider = document.getElementById("ebookRangeSlider");
       const totalEl = document.getElementById("ebookTotalPages");
       const zoomResetBtn = document.getElementById("ebookZoomResetBtn");
 
@@ -2505,10 +2527,15 @@
             pageInput.max = String(info.totalPages);
             pageInput.value = String(info.page);
           }
+          if (rangeSlider) {
+            rangeSlider.max = String(info.totalPages);
+            rangeSlider.value = String(info.page);
+          }
           if (totalEl) totalEl.textContent = String(info.totalPages);
           if (prevBtn) prevBtn.disabled = info.page <= 1;
           if (nextBtn) nextBtn.disabled = info.page >= info.totalPages;
           if (zoomResetBtn) zoomResetBtn.textContent = Math.round(ebookState.zoom * 100) + "%";
+          if (stageEl) stageEl.scrollTop = 0;
 
           if (!state.ebookProgress) state.ebookProgress = {};
           state.ebookProgress[book.id] = {
@@ -2529,14 +2556,14 @@
         if (ebookState.page < ebookState.totalPages) drawCurrentPage(ebookState.page + 1);
       }
 
-      document.getElementById("ebookBackBtn").addEventListener("click", async () => {
-        if (window.EbookReader) await window.EbookReader.destroy();
+      document.getElementById("ebookBackBtn").addEventListener("click", () => {
+        cleanupEbookReader();
         ebookState.activeBook = null;
         renderEbooks(area);
       });
 
-      document.getElementById("ebookPracticeTopicBtn").addEventListener("click", async () => {
-        if (window.EbookReader) await window.EbookReader.destroy();
+      document.getElementById("ebookPracticeTopicBtn").addEventListener("click", () => {
+        cleanupEbookReader();
         ebookState.activeBook = null;
         startChapterRound(book.level, book.topic, 15);
         doNavigate("practice");
@@ -2550,8 +2577,9 @@
         stageEl.classList.remove("theme-sepia", "theme-dark");
         if (next === "sepia") stageEl.classList.add("theme-sepia");
         else if (next === "dark") stageEl.classList.add("theme-dark");
-        const lbl = next === "sepia" ? "🌿 護眼" : next === "dark" ? "🌙 夜間" : "☀️ 日間";
-        document.getElementById("ebookThemeBtn").textContent = lbl;
+        const ic = next === "sepia" ? "🌿" : next === "dark" ? "🌙" : "☀️";
+        const wd = next === "sepia" ? "護眼" : next === "dark" ? "夜間" : "日間";
+        document.getElementById("ebookThemeBtn").innerHTML = ic + '<span class="ebook-ctrl-text"> ' + wd + "</span>";
       });
 
       document.getElementById("ebookZoomOutBtn").addEventListener("click", () => {
@@ -2562,10 +2590,12 @@
         ebookState.zoom = Math.min(2.2, Math.round((ebookState.zoom + 0.15) * 100) / 100);
         drawCurrentPage(ebookState.page);
       });
-      zoomResetBtn.addEventListener("click", () => {
-        ebookState.zoom = 1.0;
-        drawCurrentPage(ebookState.page);
-      });
+      if (zoomResetBtn) {
+        zoomResetBtn.addEventListener("click", () => {
+          ebookState.zoom = 1.0;
+          drawCurrentPage(ebookState.page);
+        });
+      }
 
       prevBtn.addEventListener("click", goEbookPrev);
       nextBtn.addEventListener("click", goEbookNext);
@@ -2573,6 +2603,28 @@
         const target = parseInt(pageInput.value, 10);
         if (!isNaN(target)) drawCurrentPage(target);
       });
+      if (rangeSlider) {
+        rangeSlider.addEventListener("input", () => {
+          if (pageInput) pageInput.value = rangeSlider.value;
+        });
+        rangeSlider.addEventListener("change", () => {
+          const target = parseInt(rangeSlider.value, 10);
+          if (!isNaN(target)) drawCurrentPage(target);
+        });
+      }
+
+      // Auto-refit PDF page cleanly when rotating phone or resizing browser
+      if (ebookResizeHandler) window.removeEventListener("resize", ebookResizeHandler);
+      let resizeTimer = null;
+      ebookResizeHandler = () => {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (currentView === "ebooks" && ebookState.activeBook && ebookState.totalPages > 0) {
+            drawCurrentPage(ebookState.page);
+          }
+        }, 220);
+      };
+      window.addEventListener("resize", ebookResizeHandler);
 
       // Touch swipe flip when zoom <= 1.05
       attachSwipeNavigation(
@@ -2605,6 +2657,7 @@
             const backErr = document.getElementById("ebookErrBackBtn");
             if (backErr) {
               backErr.addEventListener("click", () => {
+                cleanupEbookReader();
                 ebookState.activeBook = null;
                 renderEbooks(area);
               });
@@ -2614,6 +2667,8 @@
       })();
       return;
     }
+
+    document.body.classList.remove("ebook-reading-mobile");
 
     // 2. Bookshelf View
     const cats = [
@@ -2694,8 +2749,8 @@
 
     area.innerHTML =
       recentBannerHtml +
-      '<div class="practice-quick-bar" style="margin-bottom:16px;">' +
-        '<div class="quick-chips">' +
+      '<div class="ebook-shelf-bar">' +
+        '<div class="ebook-chips-scroll">' +
           cats
             .map((c) => '<button class="quick-chip' + (ebookState.category === c.key ? " active" : "") + '" data-ecat="' + c.key + '">' + c.label + '</button>')
             .join("") +
